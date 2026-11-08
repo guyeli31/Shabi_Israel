@@ -93,8 +93,10 @@ const check = (ok, label, detail) => {
   if (!ok) failures.push(label);
 };
 
+// The receipt carries the dataVersion of the bundle it was written after (the
+// bundle itself is in IndexedDB, which page.evaluate would have to open async).
 const cachedVersion = (page) => page.evaluate(() => {
-  try { return JSON.parse(localStorage.getItem('shabi:bundle:v1') || 'null')?.dataVersion ?? null; }
+  try { return JSON.parse(localStorage.getItem('shabi:bundle:receipt') || 'null')?.dataVersion ?? null; }
   catch { return null; }
 });
 

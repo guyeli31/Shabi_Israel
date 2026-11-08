@@ -20,9 +20,11 @@ The site migrated from static CSV/JSON to Supabase. A series of point-fixes to t
 
 **Payload trimming, applied now for free:** the RPC strips `created_at`/`updated_at` from `matches`/`manual_overrides` (`to_jsonb(row) - 'created_at' - 'updated_at'`) — those columns are pure audit metadata pages never read — cutting ~25-30% of raw bytes. `leagues.last_updated` and `match_history.updated_at` are kept; pages use them.
 
-## A2. Cache store: localStorage, versioned
+## A2. Cache store: IndexedDB (was localStorage), versioned
 
-**Decision:** `localStorage` key `shabi:bundle:v1` → `{ schemaVersion, dataVersion, checkedAt, fetchedAt, bundle }`.
+**Superseded 2026-11-08 — the bundle now lives in IndexedDB** (database `shabi`, store `cache`, key `shabi:bundle:v1`, value = the entry's JSON string). The quota estimate below was wrong by years: WebKit stores any localStorage string containing a single non-Latin-1 character at two bytes per character, so the ~2.65M-character bundle (158 Hebrew characters) needed ~5.3 MB on every iPhone and Safari. `setItem` threw; every page became a cold fetch, and the copy written while it still fit was never replaced — each visit painted a days-old state, then jumped to today's. Chrome was at half its ceiling, ~8 months from the same wall. The receipt (`shabi:bundle:receipt`) stays in localStorage — the `<head>` must read it synchronously — and now also carries `dataVersion`, because it is the cross-tab signal (IndexedDB has no `storage` event). A failed write evicts the old entry instead of leaving it to be served. The "synchronous read" argued for below turned out to buy nothing: `ready()` was always async, and the warm path stays at zero requests. The original reasoning is kept for the record:
+
+**Original decision:** `localStorage` key `shabi:bundle:v1` → `{ schemaVersion, dataVersion, checkedAt, fetchedAt, bundle }`.
 
 **Why not IndexedDB:** IndexedDB's only real advantage is quota headroom, which doesn't bind for ~4-5 years at current growth (see A1). Its cost is asynchronicity: the whole point of this design is a *synchronous* read that lets a page render before first paint, and IndexedDB can't do that. It becomes the natural replacement once the archive-split trigger in A1 fires — `store.js` hides persistence behind a 2-function interface (`readPersisted()` / `writePersisted()`) specifically so the backend can be swapped later without touching any page.
 
@@ -133,7 +135,7 @@ Millisecond columns intentionally omitted here — see `04-performance-budget.md
 | Date | Decision | Superseded? |
 |---|---|---|
 | 2026-07-07 | Single site-wide bundle over per-league bundles | — |
-| 2026-07-07 | localStorage over IndexedDB/Service Worker for the cross-page cache | — |
+| 2026-07-07 | localStorage over IndexedDB/Service Worker for the cross-page cache | 2026-11-08: bundle moved to IndexedDB (WebKit quota hit — see A2) |
 | 2026-07-07 | RPC over view/resource-embedding for the bundle | — |
 | 2026-07-07 | Stale-while-revalidate (60s TTL background check) over blocking version check | — |
 | 2026-07-07 | Admin keeps direct/fresh queries; `supabaseLoader.js` becomes admin-only | — |

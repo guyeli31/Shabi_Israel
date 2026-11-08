@@ -16,7 +16,7 @@ Not yet wired into CI / a pre-commit hook — the gate script exists and runs on
 
 4. **Every new page or major feature is added to the performance-budget matrix (`04-performance-budget.md`) before merge**, and inherits the standard budgets by default: warm nav = 0 blocking requests; cold = 1. A page that can't meet this (e.g. a genuinely new external data source) needs an explicit, justified budget row, not silence.
 
-5. **No new ad-hoc client caches.** `store.js`'s localStorage-backed cache is the only cache for Supabase-sourced data. Do not add another `sessionStorage` key, another in-memory memo keyed by page, or another TTL scheme — extend `store.js` instead. (This is what let the dashboard silently bypass the old cache: two competing cache mechanisms existed, and nothing forced every consumer through one.)
+5. **No new ad-hoc client caches.** `store.js`'s IndexedDB-backed cache is the only cache for Supabase-sourced data. Do not add another `sessionStorage` key, another in-memory memo keyed by page, or another TTL scheme — extend `store.js` instead. (This is what let the dashboard silently bypass the old cache: two competing cache mechanisms existed, and nothing forced every consumer through one.)
 
 6. **Every DB object lives in a `sql/` file with an applied-on date in its header**, following the convention in `sql/supabase_schema.sql`. Any change to the bundle's returned shape bumps `schema_version` in the RPC output, which auto-invalidates every client's cached copy (see `01-architecture.md` §A2) — this must not be skipped even for "small" additions.
 

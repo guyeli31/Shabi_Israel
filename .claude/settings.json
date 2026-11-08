@@ -72,7 +72,8 @@
       "Bash(curl -s \"https://golan.me.uk/shabi-israel/assets/promo/promo-config.json\")",
       "Bash(curl -s \"https://golan.me.uk/shabi-israel/js/render/promoWindow.js\")",
       "Bash(node --check shabi-israel/js/render/searchOverlay.js)",
-      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/WORKSPACE/.claude/scripts/israel-time.ps1\")"
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/WORKSPACE/.claude/scripts/israel-time.ps1\")",
+      "Bash(node scripts/check-splash-arming.mjs)"
     ]
   }
 }

@@ -5,8 +5,8 @@
  * One cached bundle (get_site_bundle() RPC) instead of the old per-page
  * granular-query fan-out: a page's first data request triggers exactly one
  * network round trip; every subsequent call on that page (and on every later
- * page navigation within the localStorage cache's lifetime) is served from
- * the in-memory/localStorage copy with zero additional requests. See
+ * page navigation within the persisted cache's lifetime) is served from
+ * the in-memory/IndexedDB copy with zero additional requests. See
  * docs/data-architecture/02-query-standards.md rule 1 — this file (plus
  * bundleMapper.js) is the ONLY place allowed to call supabase.from()/rpc()
  * for the public read path; admin keeps using supabaseLoader.js directly
@@ -27,7 +27,32 @@ import * as mapper from './bundleMapper.js';
 // URL-flag + localStorage reads only; no admin state reaches the public path.
 import { stagedPlayersMetadata } from '../admin/previewMode.js';
 
+/**
+ * The bundle lives in IndexedDB, under this key, as its JSON string.
+ *
+ * It lived in localStorage until 2026-11, and outgrew it: localStorage gives an
+ * origin ~5 MB, and WebKit (Safari, and every browser on an iPhone) stores a
+ * string that contains even ONE character outside Latin-1 at two bytes per
+ * character. The bundle is ~2.65M characters, 158 of them Hebrew — so on an
+ * iPhone it needed ~5.3 MB, setItem threw, and two things went wrong at once:
+ * every page load became a cold 3 MB fetch, and the copy written back when it
+ * still fit was never replaced, so each visit first painted a days-old state
+ * and then jumped to today's. Chrome counted the same bundle at half its
+ * ceiling and would have hit it too within about a year.
+ *
+ * IndexedDB has no such ceiling (a share of the disk), and the read is async —
+ * which costs nothing here, because ready() was always async. The value is the
+ * JSON STRING, not the object: cloning a string out of IndexedDB is a copy, and
+ * JSON.parse is faster than structured-clone deserialising ~11k row objects.
+ * It also keeps parseValidEntry() the one validator for every read path.
+ */
+const IDB_NAME = 'shabi';
+const IDB_STORE = 'cache';
 const CACHE_KEY = 'shabi:bundle:v1';
+/** Where the bundle lived before IndexedDB. Removed on every load (a no-op once
+ *  gone) so a returning visitor's ~2.6 MB copy does not sit in localStorage
+ *  for ever, crowding the receipt and the display preferences. */
+const LEGACY_LS_KEY = 'shabi:bundle:v1';
 /**
  * Tiny companion to CACHE_KEY, holding only what a page needs to answer ONE
  * question before any module has loaded: "will this page have to go to the
@@ -35,9 +60,11 @@ const CACHE_KEY = 'shabi:bundle:v1';
  *
  * It exists because that question has to be answered in the <head>, and the
  * only honest answer lives inside CACHE_KEY — whose value is the entire site
- * bundle. Reading it is one localStorage hit, but JSON.parse()ing megabytes
- * synchronously in the <head> to check two numbers would cost far more than
- * the decision saves. So the two numbers are also written out on their own.
+ * bundle, in IndexedDB, which a <head> script cannot read synchronously at all.
+ * So the numbers are also written out on their own, in localStorage. (They
+ * were split out even when the bundle sat in localStorage: JSON.parse()ing
+ * megabytes in the <head> to check two numbers cost more than it saved.)
+ * Since the move it is also the cross-tab signal — see onVisibleRevalidate.
  *
  * The receipt is a HINT, never a source of truth: it is only ever used to
  * decide whether to arm the loading screen. Every real read still goes through
@@ -122,14 +149,58 @@ let _lastCheckAt = 0;      // in-memory only, reset by every page load (see refr
 let _metaCache = null;
 const _updateListeners = [];
 
-// ---- persistence (localStorage, try/catch — quota/private-mode degrades
-// to in-memory-only for the page's lifetime) ----
+// ---- persistence (IndexedDB for the bundle, localStorage for the receipt;
+// any failure degrades to in-memory-only for the page's lifetime) ----
 
-/** Remove ONLY the bundle cache entry. Deliberately targeted (never
- *  localStorage.clear()) so analytics' sessionStorage session id and the
+try { localStorage.removeItem(LEGACY_LS_KEY); } catch { /* ignore */ }
+
+let _dbPromise = null;
+/** The one connection, opened on first use. Resolves null (never rejects) when
+ *  IndexedDB is missing or refuses — callers treat that as "no persistence". */
+function openDb() {
+    if (_dbPromise) return _dbPromise;
+    _dbPromise = new Promise((resolve) => {
+        try {
+            const req = indexedDB.open(IDB_NAME, 1);
+            req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+            req.onsuccess = () => {
+                const db = req.result;
+                // Another tab upgrading the schema must not be blocked by us.
+                db.onversionchange = () => { db.close(); _dbPromise = null; };
+                resolve(db);
+            };
+            req.onerror = () => resolve(null);
+            req.onblocked = () => resolve(null);
+        } catch {
+            resolve(null);
+        }
+    });
+    return _dbPromise;
+}
+
+/** One request against the cache store. `write` resolves only when the
+ *  transaction COMMITS, so a receipt written after it can never point at a
+ *  bundle that is not there. Resolves `fallback` on any failure. */
+async function idb(mode, op, fallback) {
+    const db = await openDb();
+    if (!db) return fallback;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(IDB_STORE, mode);
+            const req = op(tx.objectStore(IDB_STORE));
+            tx.oncomplete = () => resolve(mode === 'readonly' ? req.result : true);
+            tx.onerror = tx.onabort = () => resolve(fallback);
+        } catch {
+            resolve(fallback);
+        }
+    });
+}
+
+/** Remove ONLY the bundle cache entry and its receipt. Deliberately targeted
+ *  (never localStorage.clear()) so analytics' sessionStorage session id and the
  *  display-preference keys are never touched. */
 function evictPersisted() {
-    try { localStorage.removeItem(CACHE_KEY); } catch { /* ignore */ }
+    idb('readwrite', (s) => s.delete(CACHE_KEY), false);
     try { localStorage.removeItem(RECEIPT_KEY); } catch { /* ignore */ }
 }
 
@@ -146,38 +217,49 @@ function parseValidEntry(raw) {
     return entry;
 }
 
-function readPersisted() {
-    let raw;
-    try { raw = localStorage.getItem(CACHE_KEY); } catch { return null; }
-    if (!raw) return null;
+async function readPersisted() {
+    const raw = await idb('readonly', (s) => s.get(CACHE_KEY), null);
+    if (typeof raw !== 'string') return null;
     const entry = parseValidEntry(raw);
     if (!entry) { evictPersisted(); return null; } // stale shape / too old / corrupt
     return entry;
 }
 
-function writePersisted(entry) {
-    try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(entry));
-    } catch {
-        // quota exceeded or private browsing — page still works, just
-        // without a cross-page cache for this session.
+/** Fire-and-forget from the callers: the page already has the bundle in
+ *  memory, so persisting it never delays a render. */
+async function writePersisted(entry) {
+    const ok = await idb('readwrite', (s) => s.put(JSON.stringify(entry), CACHE_KEY), false);
+    if (!ok) {
+        // Quota, private mode, or no IndexedDB — the page still works, just
+        // without a cross-page cache. Drop what WAS stored: an older copy left
+        // behind is exactly what made every iPhone visit open on a days-old
+        // state while localStorage refused the new one.
         //
-        // The receipt must NOT be written when the bundle was not: a receipt
-        // without a bundle claims the next page needs no network, which would
-        // suppress the loading screen on a page that then fetches from cold.
-        // (The fetch-start event still reveals it, so the failure mode is a
-        // late splash rather than none — but there is no reason to create it.)
+        // And no receipt: a receipt without a bundle claims the next page needs
+        // no network, which would suppress the loading screen on a page that
+        // then fetches from cold. (The fetch-start event still reveals it, so
+        // the failure mode is a late splash rather than none — but there is no
+        // reason to create it.)
+        evictPersisted();
         return;
     }
-    // Deliberately AFTER the bundle write, and deliberately its own try/catch:
-    // the receipt is a hint, so failing to record it must never fail the write
-    // that matters.
+    // Deliberately AFTER the bundle has committed, and deliberately its own
+    // try/catch: the receipt is a hint, so failing to record it must never fail
+    // the write that matters. dataVersion rides along for the cross-tab sync
+    // (see onVisibleRevalidate) — IndexedDB has no `storage` event of its own,
+    // so the receipt's is what tells other tabs a newer bundle has landed.
     try {
         localStorage.setItem(RECEIPT_KEY, JSON.stringify({
             schemaVersion: entry.schemaVersion,
+            dataVersion: entry.dataVersion,
             fetchedAt: entry.fetchedAt,
         }));
     } catch { /* ignore — worst case the next page arms its splash */ }
+}
+
+/** The receipt, parsed — a synchronous HINT only (see RECEIPT_KEY). */
+function readReceipt() {
+    try { return JSON.parse(localStorage.getItem(RECEIPT_KEY) || 'null'); } catch { return null; }
 }
 
 /** AbortSignal that fires after `ms`, tolerant of runtimes without
@@ -303,21 +385,21 @@ function maybeCheckInBackground() {
 }
 
 /** Ensures the bundle is loaded, returns it. Cold (no cache): exactly one
- *  blocking RPC call. Warm: synchronous localStorage read, zero requests. */
+ *  blocking RPC call. Warm: one IndexedDB read, zero requests. */
 function ready() {
     if (_bundlePromise) return _bundlePromise;
 
     // Fail fast during a recent outage: if a cold fetch just hard-failed and
     // there is still no cache to serve, don't make this sequential consumer pay
     // another full FETCH_TIMEOUT — reject immediately so the page's error path
-    // fires promptly instead of stacking N×10s. readPersisted() guards the rare
+    // fires promptly instead of stacking N×10s. The receipt guards the rare
     // case where another tab wrote a cache in the meantime.
-    if (Date.now() - _lastFailAt < FAIL_COOLDOWN_MS && !readPersisted()) {
+    if (Date.now() - _lastFailAt < FAIL_COOLDOWN_MS && !readReceipt()) {
         return Promise.reject(new Error('get_site_bundle recently failed; retry shortly'));
     }
 
     _bundlePromise = (async () => {
-        const persisted = readPersisted();
+        const persisted = await readPersisted();
         if (persisted) {
             _cachedEntry = persisted;
             maybeCheckInBackground();
@@ -389,12 +471,17 @@ export function onVisibleRevalidate(reRenderFn) {
     // Cross-tab sync: when another tab refreshes the bundle, the `storage` event
     // fires HERE (it never fires in the tab that made the write). Adopt the
     // newer bundle with zero network of our own and re-render, so several open
-    // tabs converge on the same data instead of drifting apart. Only reacts to
-    // OUR cache key and only to a genuinely different data_version.
-    window.addEventListener('storage', (e) => {
-        if (e.key !== CACHE_KEY) return;
+    // tabs converge on the same data instead of drifting apart. IndexedDB has
+    // no such event, so the signal is the RECEIPT — written only after the
+    // bundle has committed — and the bundle itself is then read from IndexedDB.
+    // Only reacts to a genuinely different data_version.
+    window.addEventListener('storage', async (e) => {
+        if (e.key !== RECEIPT_KEY) return;
         if (!e.newValue) return; // eviction/removal in another tab — keep serving what we have
-        const incoming = parseValidEntry(e.newValue);
+        let hint;
+        try { hint = JSON.parse(e.newValue); } catch { return; }
+        if (!hint || (_cachedEntry && hint.dataVersion === _cachedEntry.dataVersion)) return;
+        const incoming = await readPersisted();
         if (!incoming) return;
         if (_cachedEntry && incoming.dataVersion === _cachedEntry.dataVersion) return;
         adoptCachedEntry(incoming);
@@ -460,7 +547,7 @@ async function rerenderAll() {
     }
 }
 
-/** Adopt a bundle another tab already fetched and wrote to localStorage — no
+/** Adopt a bundle another tab already fetched and wrote to IndexedDB — no
  *  network of our own. Like applyNewBundle but it does NOT re-persist (the
  *  value is already in storage, having come from there) and takes a full entry
  *  so checkedAt/fetchedAt carry over from the tab that fetched it. */
@@ -529,13 +616,12 @@ export async function loadMatchHistory(leagueId) {
 /**
  * A league's precomputed Title Race projections, or null when none are stored.
  *
- * DELIBERATELY NOT IN THE SITE BUNDLE, and the reason is a quota rather than a
- * preference. The bundle is fetched on every page and persisted to
- * localStorage, which has a hard ~5 MB ceiling; the projections are ~50–170 KB
- * per league and serve exactly one section of one league. Carrying them in the
- * bundle would spend a large share of that ceiling on data most visits never
- * look at — and the failure mode of exceeding it is the cache silently refusing
- * to persist, i.e. every page load in the site becoming a cold load.
+ * DELIBERATELY NOT IN THE SITE BUNDLE. The bundle is fetched whenever any data
+ * changes and parsed on every page; the projections are ~50–170 KB per league
+ * and serve exactly one section of one league. (The original reason was the
+ * ~5 MB localStorage ceiling — the bundle moved to IndexedDB in 2026-11, but
+ * making every visitor download and parse data most visits never look at is
+ * reason enough on its own.)
  *
  * So this is its own request, made only when the Title Race section is actually
  * on screen (see js/render/dashboardPage.js → renderTitleRace). It lands in page

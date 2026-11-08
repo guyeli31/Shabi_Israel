@@ -214,14 +214,15 @@ reason is gone, and the section costs one query and no CPU.
 ### B. What the browser stores
 
 ```js
-Object.keys(localStorage).forEach(k =>
-  console.log(k, (localStorage.getItem(k).length / 1024).toFixed(1) + ' KB'));
+// The bundle is in IndexedDB since 2026-11 (see 01-architecture.md §A2).
+indexedDB.open('shabi').onsuccess = (e) => e.target.result.transaction('cache')
+  .objectStore('cache').get('shabi:bundle:v1').onsuccess = (g) =>
+  console.log('bundle', (g.target.result.length / 1024).toFixed(1) + ' KB');
 ```
 
 **`shabi:bundle:v1` must not grow.** The projections are page memory only. If the
-bundle grows, the data leaked into `get_site_bundle` and the ~5 MB localStorage
-ceiling is now in play — where the failure mode is the cache silently refusing to
-persist, turning every page load in the site into a cold load.
+bundle grows, the data leaked into `get_site_bundle`, and every visitor downloads
+and parses it whenever any data changes.
 
 ### C. CPU on the visitor's machine
 
