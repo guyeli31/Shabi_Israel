@@ -27,7 +27,9 @@ const STORE_KEY = 'bgsync-stage-timings';
 const MAX_SAMPLES = 5;
 
 /** Baseline seconds per stage, used until the admin's own runs calibrate them. */
-const DEFAULTS = { dispatch: 6, startup: 55, connect: 25, league: 35 };
+// `roster` is Add New League's "Fetch from Source": open one league and read its
+// players — the league pass without the CSV export.
+const DEFAULTS = { dispatch: 6, startup: 55, connect: 25, league: 35, roster: 15 };
 
 // ── calibration store ──────────────────────────────────────────────────────
 function readStore() {
@@ -91,14 +93,16 @@ export function fmtDuration(seconds) {
  * keeps counting and says so instead of pretending to be stuck at 100%.
  *
  * @param {HTMLElement} el       container to render into
- * @param {Array<{id:string,title:string}>} leagues  selected leagues, in run order
+ * @param {Array<{id:string,title:string,key?:string}>} leagues  the work stages after
+ *        sign-in, in run order — one per selected league (`league:<id>`), or a
+ *        stage with its own `key` (the roster fetch's `roster`).
  */
 export function createStageTracker(el, leagues) {
     const stages = [
         { key: 'dispatch', label: 'Sending the request' },
         { key: 'startup', label: 'Starting the runner' },
         { key: 'connect', label: 'Connecting & signing in' },
-        ...leagues.map((l) => ({ key: `league:${l.id}`, label: l.title })),
+        ...leagues.map((l) => ({ key: l.key || `league:${l.id}`, label: l.title })),
     ].map((s) => ({
         ...s,
         exp: expectedSeconds(s.key),

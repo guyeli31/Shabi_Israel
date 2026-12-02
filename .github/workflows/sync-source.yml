@@ -16,6 +16,11 @@ on:
         required: false
         default: ''
         type: string
+      roster_request:
+        description: 'Roster-only fetch (Admin → Add New League → Fetch from Source): the id of a source_roster_requests row. When set, reads the players + flags of that league into the row and syncs nothing.'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   sync:
@@ -60,6 +65,7 @@ jobs:
           SOURCE_PASS: ${{ secrets.SOURCE_PASS }}
           SYNC_MODE: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode || 'fast') || 'full' }}
           LEAGUES: ${{ inputs.leagues || '' }}
+          ROSTER_REQUEST: ${{ inputs.roster_request || '' }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node sync-source.js

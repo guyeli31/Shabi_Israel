@@ -161,7 +161,12 @@ const VIEWPORTS = [
 
 const username = process.env.SOURCE_USER;
 const password = process.env.SOURCE_PASS;
-const SYNC_MODE = (process.env.SYNC_MODE || 'full').toLowerCase();
+// Roster-only mode (Admin → Add New League → "Fetch from Source"): the id of a
+// public.source_roster_requests row. Reads one league's players + flags and
+// writes them into that row — no CSV export, no league row touched (the league
+// does not exist yet). Always fast: the admin is waiting on the form.
+const ROSTER_REQUEST = (process.env.ROSTER_REQUEST || '').trim();
+const SYNC_MODE = ROSTER_REQUEST ? 'fast' : (process.env.SYNC_MODE || 'full').toLowerCase();
 
 if (!SITE_URL || !username || !password) {
   console.error('Missing SOURCE_URL, SOURCE_USER or SOURCE_PASS env vars.');
@@ -605,6 +610,107 @@ async function triggerExportAndCollect(page) {
   return csv.data || null;
 }
 
+/**
+ * Make sure every flag in a roster has an image the site can show: a PNG shipped
+ * in the repo, or one in the `flags` storage bucket. A missing one is fetched
+ * (fetch-flag.py) and uploaded to the bucket — the same place Admin → Flag
+ * Upload publishes to. Shared by the league sync and the roster-only fetch.
+ * Never throws for a single flag: what could not be added is returned in
+ * `failed`, and the player's flag CODE is unaffected either way.
+ *
+ * @returns {Promise<{missing:string[], added:string[], failed:string[]}>}
+ */
+async function ensureFlagImages(players, newFlagsDir, repoRoot) {
+  // The app lives in shabi-israel/ (repo root = domain root, see CLAUDE.md §
+  // Hosting layout). The old repo-root path no longer exists, so every flag —
+  // IL included — was reported as "new" and re-downloaded on every sync.
+  const flagsDir = join(repoRoot, 'shabi-israel', 'assets', 'flags');
+  // A flag "exists" if the site can show it: a PNG shipped in the repo, OR one
+  // already in the `flags` storage bucket (flagUrl() in js/utils/helpers.js
+  // serves non-built-in codes from there). Without the bucket half, a flag this
+  // sync uploaded once would be re-fetched and re-uploaded on every run.
+  const inRepo = new Set();
+  try {
+    const entries = await readdir(flagsDir);
+    for (const f of entries) if (f.endsWith('.png')) inRepo.add(f.replace(/\.png$/i, '').toUpperCase());
+  } catch {
+    console.warn(`    ${flagsDir} not readable — assuming empty`);
+  }
+  const inBucket = new Set();
+  if (supabase) {
+    const { data: objs, error: listErr } = await supabase.storage.from('flags').list('', { limit: 1000 });
+    if (listErr) console.warn(`    flags bucket not readable (${listErr.message}) — treating it as empty`);
+    for (const o of objs || []) {
+      const m = /^(.+)\.png$/i.exec(o.name || '');
+      if (m) inBucket.add(m[1].toUpperCase());
+    }
+  }
+  const needed = new Set(players.map((p) => (p.fl || '').toUpperCase()).filter(Boolean));
+  const missing = [...needed].filter((code) => !inRepo.has(code) && !inBucket.has(code)).sort();
+
+  const flagUsage = {};
+  for (const p of players) {
+    const code = (p.fl || '').toUpperCase();
+    if (!code) continue;
+    if (!flagUsage[code]) flagUsage[code] = { cname: p.cname || code, users: [] };
+    flagUsage[code].users.push(p.username);
+  }
+
+  console.log('  → Flag analysis');
+  console.log(`    Total players: ${players.length}`);
+  const usageLine = Object.entries(flagUsage)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([code, info]) => `${code} (${info.cname}) × ${info.users.length}`)
+    .join(', ');
+  console.log(`    Flags used: ${usageLine}`);
+  console.log(`    Flags in repo: ${[...inRepo].sort().join(', ') || '(none)'}`);
+  console.log(`    Flags in bucket: ${[...inBucket].sort().join(', ') || '(none)'}`);
+
+  if (missing.length === 0) {
+    console.log('    ✓ No new flags needed — every player flag already has an image');
+    return { missing, added: [], failed: [] };
+  }
+
+  console.log(`    ⚠ ${missing.length} new flag(s) detected:`);
+  for (const code of missing) {
+    const info = flagUsage[code];
+    console.log(`      • ${code} (${info.cname}) — used by: ${info.users.join(', ')}`);
+  }
+
+  // Fetch + crop + mask (fetch-flag.py), then upload to the public `flags`
+  // bucket — the same place the admin's Flag Upload publishes to. The PNG is
+  // also kept in this run's artifact (new_flags/) for the record.
+  console.log('  → Fetching missing flags via fetch-flag.py');
+  await mkdir(newFlagsDir, { recursive: true });
+  const fetchScript = join(repoRoot, 'scripts', 'fetch-flag.py');
+  const added = [];
+  const failed = [];
+  for (const code of missing) {
+    const label = `${code} (${flagUsage[code].cname})`;
+    const res = spawnSync('python', [fetchScript, code, newFlagsDir], { encoding: 'utf8' });
+    if (res.status !== 0) {
+      console.error(`    ✗ ${label} fetch failed: ${res.stderr.trim() || res.stdout.trim()}`);
+      failed.push(code);
+      continue;
+    }
+    const { error: upErr } = supabase
+      ? await supabase.storage.from('flags').upload(
+        `${code}.png`, await readFile(join(newFlagsDir, `${code}.png`)),
+        { contentType: 'image/png', upsert: true },
+      )
+      : { error: { message: 'no Supabase credentials' } };
+    if (upErr) {
+      console.error(`    ✗ ${label} upload failed: ${upErr.message}`);
+      failed.push(code);
+    } else {
+      console.log(`    ✓ ${label}: fetched and uploaded to the flags bucket`);
+      added.push(code);
+    }
+  }
+  console.log(`  → Flag summary: ${added.length}/${missing.length} added${failed.length ? ` (failed: ${failed.join(', ')})` : ''}`);
+  return { missing, added, failed };
+}
+
 async function exportLeagueTask(page, sourceLeagueName, folder, repoRoot) {
   const outSubdir = resolve(dirname(fileURLToPath(import.meta.url)), 'out', folder);
   const csvOutputPath = join(outSubdir, 'leaguedata.csv');
@@ -752,98 +858,13 @@ async function exportLeagueTask(page, sourceLeagueName, folder, repoRoot) {
       }
     }
 
-    // The app lives in shabi-israel/ (repo root = domain root, see CLAUDE.md §
-    // Hosting layout). The old repo-root path no longer exists, so every flag —
-    // IL included — was reported as "new" and re-downloaded on every sync.
-    const flagsDir = join(repoRoot, 'shabi-israel', 'assets', 'flags');
-    // A flag "exists" if the site can show it: a PNG shipped in the repo, OR one
-    // already in the `flags` storage bucket (flagUrl() in js/utils/helpers.js
-    // serves non-built-in codes from there). Without the bucket half, a flag this
-    // sync uploaded once would be re-fetched and re-uploaded on every run.
-    const inRepo = new Set();
-    try {
-      const entries = await readdir(flagsDir);
-      for (const f of entries) if (f.endsWith('.png')) inRepo.add(f.replace(/\.png$/i, '').toUpperCase());
-    } catch {
-      console.warn(`    ${flagsDir} not readable — assuming empty`);
+    const { added, failed } = await ensureFlagImages(players, newFlagsDir, repoRoot);
+    if (added.length) {
+      await logEvent(folder, 'info', `New flag image(s) added to the site: ${added.join(', ')}.`);
     }
-    const inBucket = new Set();
-    if (supabase) {
-      const { data: objs, error: listErr } = await supabase.storage.from('flags').list('', { limit: 1000 });
-      if (listErr) console.warn(`    flags bucket not readable (${listErr.message}) — treating it as empty`);
-      for (const o of objs || []) {
-        const m = /^(.+)\.png$/i.exec(o.name || '');
-        if (m) inBucket.add(m[1].toUpperCase());
-      }
-    }
-    const needed = new Set(players.map((p) => (p.fl || '').toUpperCase()).filter(Boolean));
-    const missing = [...needed].filter((code) => !inRepo.has(code) && !inBucket.has(code)).sort();
-
-    const flagUsage = {};
-    for (const p of players) {
-      const code = (p.fl || '').toUpperCase();
-      if (!code) continue;
-      if (!flagUsage[code]) flagUsage[code] = { cname: p.cname || code, users: [] };
-      flagUsage[code].users.push(p.username);
-    }
-
-    console.log('  → Flag analysis');
-    console.log(`    Total players: ${players.length}`);
-    const usageLine = Object.entries(flagUsage)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([code, info]) => `${code} (${info.cname}) × ${info.users.length}`)
-      .join(', ');
-    console.log(`    Flags used: ${usageLine}`);
-    console.log(`    Flags in repo: ${[...inRepo].sort().join(', ') || '(none)'}`);
-    console.log(`    Flags in bucket: ${[...inBucket].sort().join(', ') || '(none)'}`);
-
-    if (missing.length === 0) {
-      console.log('    ✓ No new flags needed — every player flag already has an image');
-    } else {
-      console.log(`    ⚠ ${missing.length} new flag(s) detected:`);
-      for (const code of missing) {
-        const info = flagUsage[code];
-        console.log(`      • ${code} (${info.cname}) — used by: ${info.users.join(', ')}`);
-      }
-
-      // Fetch + crop + mask (fetch-flag.py), then upload to the public `flags`
-      // bucket — the same place the admin's Flag Upload publishes to. The PNG is
-      // also kept in this run's artifact (new_flags/) for the record.
-      console.log('  → Fetching missing flags via fetch-flag.py');
-      await mkdir(newFlagsDir, { recursive: true });
-      const fetchScript = join(repoRoot, 'scripts', 'fetch-flag.py');
-      const added = [];
-      const failed = [];
-      for (const code of missing) {
-        const label = `${code} (${flagUsage[code].cname})`;
-        const res = spawnSync('python', [fetchScript, code, newFlagsDir], { encoding: 'utf8' });
-        if (res.status !== 0) {
-          console.error(`    ✗ ${label} fetch failed: ${res.stderr.trim() || res.stdout.trim()}`);
-          failed.push(code);
-          continue;
-        }
-        const { error: upErr } = supabase
-          ? await supabase.storage.from('flags').upload(
-            `${code}.png`, await readFile(join(newFlagsDir, `${code}.png`)),
-            { contentType: 'image/png', upsert: true },
-          )
-          : { error: { message: 'no Supabase credentials' } };
-        if (upErr) {
-          console.error(`    ✗ ${label} upload failed: ${upErr.message}`);
-          failed.push(code);
-        } else {
-          console.log(`    ✓ ${label}: fetched and uploaded to the flags bucket`);
-          added.push(code);
-        }
-      }
-      console.log(`  → Flag summary: ${added.length}/${missing.length} added${failed.length ? ` (failed: ${failed.join(', ')})` : ''}`);
-      if (added.length) {
-        await logEvent(folder, 'info', `New flag image(s) added to the site: ${added.join(', ')}.`);
-      }
-      if (failed.length) {
-        // Non-fatal: the player's flag code is saved either way; only the picture is missing.
-        await logEvent(folder, 'warning', `Couldn't add the flag image for ${failed.join(', ')} automatically — upload it via Admin (Flag Upload). The player's flag code itself is saved.`);
-      }
+    if (failed.length) {
+      // Non-fatal: the player's flag code is saved either way; only the picture is missing.
+      await logEvent(folder, 'warning', `Couldn't add the flag image for ${failed.join(', ')} automatically — upload it via Admin (Flag Upload). The player's flag code itself is saved.`);
     }
   }
 
@@ -1070,6 +1091,113 @@ async function exportLeagueTask(page, sourceLeagueName, folder, repoRoot) {
   }
 
   await logEvent(folder, 'success', `Sync complete — "${sourceLeagueName}" data updated.`);
+}
+
+// ── Roster-only fetch (ROSTER_REQUEST) ───────────────────────────────────────
+// Set once the request row holds its final word (done / error), so the run's
+// outer failure handler knows whether it still has to report one.
+let rosterRequestSettled = false;
+
+/** Write progress / the result into the request row. Best-effort, like logEvent. */
+async function updateRosterRequest(id, fields) {
+  if (!supabase) return;
+  if (fields.message) console.log(`    [ui:roster] ${fields.message}`);
+  const { error } = await supabase
+    .from('source_roster_requests')
+    .update({ ...fields, updated_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) console.warn(`    (roster request update rejected: ${error.message})`);
+  if (fields.status === 'done' || fields.status === 'error') rosterRequestSettled = true;
+}
+
+/** Record a failure on the request — the form shows `message` and keeps its table. */
+async function failRosterRequest(id, message) {
+  await updateRosterRequest(id, { status: 'error', message });
+}
+
+/**
+ * Open the requested league on the source and hand its roster back: every
+ * player's name and flag code. The league does not exist on this site yet, so
+ * nothing else is read or written — only the request row and, for a flag with
+ * no image yet, the `flags` bucket (a shared asset, harmless ahead of the
+ * league). Throws on failure, after recording it on the request.
+ */
+async function fetchRosterTask(page, requestId, repoRoot) {
+  if (!supabase) throw new Error('Roster fetch needs SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY');
+  const { data: req, error: reqErr } = await supabase
+    .from('source_roster_requests').select('id, source_name').eq('id', requestId).maybeSingle();
+  if (reqErr || !req) throw new Error(`Roster request ${requestId} not found${reqErr ? `: ${reqErr.message}` : ''}`);
+  const sourceName = req.source_name;
+
+  try {
+    await updateRosterRequest(requestId, { status: 'running', message: `Opening "${sourceName}" on the source site…` });
+
+    await installRosterProbe(page);
+    const prevFingerprint = await page.evaluate(() => {
+      const R = window.__shabiRoster().list;
+      if (!R) return '';
+      const f = R[0] && R[0].username ? R[0].username : '?';
+      const l = R[R.length - 1] && R[R.length - 1].username ? R[R.length - 1].username : '?';
+      return `${R.length}|${f}|${l}`;
+    });
+
+    await navigateToLeaguesList(page);
+    await clickLeagueByName(page, sourceName);
+    // The league page is ready when its toolbar is (the same signal the sync waits on).
+    await page.locator('button:has-text("Export results")').waitFor({ timeout: 15000 });
+    await updateRosterRequest(requestId, { message: 'League opened — reading its players…' });
+
+    const rosterReady = await waitForRoster(page, prevFingerprint);
+    console.log(`    Trace: ${JSON.stringify(rosterReady.trace)}`);
+    // Here the roster IS the task, so an unreadable one is a failure (it is only
+    // a warning in the sync, where the CSV is what matters).
+    if (!rosterReady.ok) throw new Error('DL never populated (roster unusable)');
+
+    const raw = await page.evaluate(() => {
+      const R = window.__shabiRoster().list || [];
+      return R.map((p) => ({
+        username: p && typeof p.username === 'string' ? p.username.trim() : '',
+        fl: p ? p.fl : '',
+        cname: p ? p.cname : '',
+      }));
+    });
+    // An entry with no name (joined, no username set yet) cannot be a row in the
+    // table — it is skipped and counted, so the form can say so.
+    const named = raw.filter((p) => p.username.length > 0);
+    const skipped = raw.length - named.length;
+    const seen = new Set();
+    const players = [];
+    for (const p of named) {
+      if (seen.has(p.username)) continue;
+      seen.add(p.username);
+      players.push(p);
+    }
+    if (players.length === 0) throw new Error('DL never populated (no named players)');
+
+    console.log(`  → Roster: ${players.length} player(s)${skipped ? `, ${skipped} unnamed skipped` : ''}`);
+    for (const p of [...players].sort((a, b) => a.username.localeCompare(b.username))) {
+      console.log(`    ${p.username}  ${(p.fl || '').toUpperCase()}  ${p.cname || ''}`);
+    }
+
+    await updateRosterRequest(requestId, { message: `Read ${players.length} players — checking their flags…` });
+    const newFlagsDir = join(OUT_DIR, `roster-${requestId}`, 'new_flags');
+    const { added, failed } = await ensureFlagImages(players, newFlagsDir, repoRoot);
+
+    const result = players
+      .map((p) => ({ name: p.username, flag: (p.fl || '').toUpperCase() || DEFAULT_FLAG }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    await updateRosterRequest(requestId, {
+      status: 'done',
+      players: result,
+      skipped,
+      flags_added: added,
+      flags_failed: failed,
+      message: `Read ${result.length} players from "${sourceName}".`,
+    });
+  } catch (err) {
+    await failRosterRequest(requestId, friendlyLeagueError(err, sourceName));
+    throw err;
+  }
 }
 
 /**
@@ -1320,7 +1448,10 @@ try {
 
   let targets;
   const LEAGUES_JSON = (process.env.LEAGUES || '').trim();
-  if (LEAGUES_JSON) {
+  if (ROSTER_REQUEST) {
+    targets = []; // roster-only: no league is synced
+    console.log(`→ Roster-only fetch for request ${ROSTER_REQUEST}`);
+  } else if (LEAGUES_JSON) {
     try {
       targets = JSON.parse(LEAGUES_JSON);
     } catch (e) {
@@ -1369,7 +1500,20 @@ try {
     }
   }
 
-  if (SYNC_MODE === 'fast') {
+  if (ROSTER_REQUEST) {
+    const start = Date.now();
+    try {
+      await fetchRosterTask(page, ROSTER_REQUEST, repoRoot);
+      const elapsed = Math.round((Date.now() - start) / 1000);
+      console.log(`  ✓ Roster read in ${elapsed}s`);
+      taskResults.push({ kind: 'EXPORT', label: '✦ Read league roster (roster-only)', status: 'ok', elapsed });
+    } catch (err) {
+      const elapsed = Math.round((Date.now() - start) / 1000);
+      console.error(`  ✗ Roster fetch failed after ${elapsed}s: ${err.message}`);
+      taskResults.push({ kind: 'EXPORT', label: '✦ Read league roster (roster-only)', status: 'fail', error: err.message, elapsed });
+      exportError = err;
+    }
+  } else if (SYNC_MODE === 'fast') {
     const start = Date.now();
     try {
       await runAllExports();
@@ -1449,6 +1593,11 @@ try {
   if (exportError) throw exportError;
 } catch (err) {
   console.error('✗ Sync failed:', err.message);
+  // A failure before the roster task ran (reaching the site, signing in) leaves the
+  // request without a final word — give it one, or the form waits to its timeout.
+  if (ROSTER_REQUEST && !rosterRequestSettled) {
+    await failRosterRequest(ROSTER_REQUEST, friendlyStartupError(err));
+  }
   try {
     const shotPath = resolve(OUT_DIR, 'failure.png');
     await mkdir(dirname(shotPath), { recursive: true });

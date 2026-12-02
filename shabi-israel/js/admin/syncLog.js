@@ -128,6 +128,88 @@ export async function pollSyncDispatch(leagueId, logger) {
 }
 
 /**
+ * Follow an Add New League "Fetch from Source" request (sql/source_roster_fetch.sql)
+ * from its dispatch to its result, logging each step in plain language — the
+ * roster-fetch counterpart of pollSyncDispatch + streamSyncEvents. The job
+ * reports into the request row itself (the league it reads does not exist here
+ * yet, so it has no league_id to log events under).
+ *
+ * Hooks advance the caller's stage timers: `onAccepted` when GitHub took the
+ * dispatch, `onRunning` when the job opened the league. `aliveAt()` is the time
+ * of the run's last SITE-level line (connecting / signing in): as in
+ * streamSyncEvents, the silence timer counts from it, because a runner takes a
+ * minute to boot before the job can say anything.
+ *
+ * Resolves to the final status object (`status` 'done' with `players`, or
+ * 'error' with `message`), or null when it gave up (already logged). Throws
+ * (with .rejectedCode) when GitHub refused the dispatch, like pollSyncDispatch.
+ */
+export async function followRosterRequest(requestId, logger, {
+    onAccepted = () => {}, onRunning = () => {}, aliveAt = () => 0,
+} = {}) {
+    const INTERVAL_MS = 2500;
+    const DISPATCH_MS = 30000;      // GitHub answers a dispatch within seconds
+    const SILENT_MS = 90000;        // accepted, but no sign of life for this long
+    const DEADLINE_MS = 4 * 60 * 1000;
+    const start = Date.now();
+    let accepted = false;
+    let running = false;
+    let waitingLogged = false;
+    let lastMessage = null;
+    while (Date.now() - start < DEADLINE_MS) {
+        await new Promise(r => setTimeout(r, INTERVAL_MS));
+        const { data, error } = await supabase.rpc('source_roster_status', { p_id: requestId });
+        if (error) throw error;
+        if (!data || data.stage === 'none') throw new Error('roster request not found');
+        // The job's word is final whatever the dispatch bookkeeping says (pg_net's
+        // response row can lag behind, or be gone).
+        if (data.status === 'done' || data.status === 'error') return data;
+
+        if (!accepted) {
+            if (data.stage === 'rejected') {
+                const e = new Error('rejected');
+                e.rejectedCode = data.status_code;
+                e.rejectedDetail = data.error;
+                throw e;
+            }
+            if (data.stage === 'accepted') {
+                accepted = true;
+                logger.log('The site accepted the request — the fetch is now running.', 'success');
+                onAccepted();
+            } else if (Date.now() - start > DISPATCH_MS) {
+                logger.log("The site didn't respond to the request. Try again in a moment.", 'error');
+                return null;
+            } else if (!waitingLogged) {
+                logger.log('Waiting for the site to respond…', 'info');
+                waitingLogged = true;
+            }
+        }
+
+        if (data.status === 'running' && !running) { running = true; onRunning(); }
+        // The job's own progress lines ("Opening …", "Read 24 players — checking
+        // their flags…") — each shown once. Its text names the source league the
+        // admin typed, so it is escaped like any other typed value.
+        if (data.message && data.message !== lastMessage) {
+            lastMessage = data.message;
+            logger.log(escHtml(data.message), 'info');
+        }
+        if (accepted && !running && Date.now() - Math.max(start, aliveAt() || 0) > SILENT_MS) {
+            logger.log("No progress was reported — the fetch likely failed to start. Check the GitHub Actions run.", 'error');
+            return null;
+        }
+    }
+    logger.log('The fetch is taking much longer than usual — try again in a few minutes.', 'error');
+    return null;
+}
+
+/** Text → HTML, safe in element content and in a double-quoted attribute. */
+function escHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str == null ? '' : String(str);
+    return d.innerHTML.replace(/"/g, '&quot;');
+}
+
+/**
  * Live-stream the job's progress events into the log until a terminal event
  * ("Sync complete" / an error line) arrives or the deadline hits. `sinceId`
  * scopes to events from this run.
@@ -267,4 +349,65 @@ export async function loadLastRun(leagueId, logger, max = 40) {
     logger.clear();
     if (!rows.length) { logger.status('No activity recorded for the last run.', 'info'); return; }
     for (const ev of rows.slice(-max)) logger.log(ev.message, ev.level, ev.created_at);
+}
+
+// ── Log hide/show (persisted) ──────────────────────────────────────────────
+// Any sync log block (a Run Now report, a plan's last-run panel, Add New
+// League's Fetch from Source log) can be
+// collapsed. The choice sticks per block via localStorage, so a log the admin
+// hid stays hidden across visits.
+const LOG_HIDDEN_KEY = 'bgsync-log-hidden';
+
+function logHiddenSet() {
+    try { return new Set(JSON.parse(localStorage.getItem(LOG_HIDDEN_KEY) || '[]')); }
+    catch { return new Set(); }
+}
+function setLogHidden(key, hidden) {
+    const s = logHiddenSet();
+    if (hidden) s.add(key); else s.delete(key);
+    try { localStorage.setItem(LOG_HIDDEN_KEY, JSON.stringify([...s])); } catch { /* ignore */ }
+}
+
+/**
+ * Wrap a log block in a header toggle that hides/shows the body. `key` persists
+ * the collapsed state; `titleHTML` is the header label (may contain markup).
+ */
+export function collapsibleLogHTML(key, titleHTML, bodyHTML) {
+    return `
+        <div class="sync-log-collapsible" data-log-key="${escHtml(key)}">
+            <button type="button" class="sync-log-toggle" aria-expanded="true">
+                <span class="sync-log-caret">&#9662;</span>
+                <span class="sync-log-title">${titleHTML}</span>
+                <span class="sync-log-hint">Hide</span>
+            </button>
+            <div class="sync-log-body">${bodyHTML}</div>
+        </div>`;
+}
+
+/** Apply persisted hide state + wire the toggle for every log block. */
+export function wireLogCollapse(container) {
+    const hidden = logHiddenSet();
+    container.querySelectorAll('.sync-log-collapsible').forEach((wrap) => {
+        if (wrap.dataset.logWired) return; // idempotent — safe to re-call after Add Plan
+        wrap.dataset.logWired = '1';
+        const key = wrap.dataset.logKey;
+        const body = wrap.querySelector(':scope > .sync-log-body');
+        const btn = wrap.querySelector(':scope > .sync-log-toggle');
+        if (!body || !btn) return;
+        const caret = btn.querySelector('.sync-log-caret');
+        const hint = btn.querySelector('.sync-log-hint');
+        const apply = (isHidden) => {
+            body.hidden = isHidden;
+            wrap.classList.toggle('is-collapsed', isHidden);
+            if (caret) caret.innerHTML = isHidden ? '&#9656;' : '&#9662;';
+            if (hint) hint.textContent = isHidden ? 'Show' : 'Hide';
+            btn.setAttribute('aria-expanded', String(!isHidden));
+        };
+        apply(hidden.has(key));
+        btn.addEventListener('click', () => {
+            const next = !body.hidden;
+            apply(next);
+            setLogHidden(key, next);
+        });
+    });
 }

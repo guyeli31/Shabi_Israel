@@ -240,14 +240,22 @@ function buildDataRow(row, cols, extents, rowClass, rowIndex = 0) {
     return `<tr${rowClass ? ` class="${rowClass}"` : ''}>${cells}</tr>`;
 }
 
+// `summary._spans` ({ key: n }) lets one summary cell cover the n columns from
+// its own: a line like "22 matches / 0.50 pts" would otherwise set the width
+// of a column whose every other cell is a single digit.
 function buildSummaryRowHTML(summary, cols) {
-    const cells = cols.map(col => {
+    const spans = summary._spans || {};
+    const cells = [];
+    for (let i = 0; i < cols.length; i++) {
+        const col     = cols[i];
         const raw     = summary[col.key];
         const display = raw == null || raw === '' ? '' : String(raw);
         const cls     = col.tdClass ? ` class="${col.tdClass}"` : '';
-        return `<td${cls}>${display}</td>`;
-    }).join('');
-    return `<tr class="avg-row">${cells}</tr>`;
+        const span    = Math.min(Math.max(1, spans[col.key] | 0), cols.length - i);
+        cells.push(`<td${cls}${span > 1 ? ` colspan="${span}"` : ''}>${display}</td>`);
+        i += span - 1;
+    }
+    return `<tr class="avg-row">${cells.join('')}</tr>`;
 }
 
 function getCellColorStyle(col, value, extents) {

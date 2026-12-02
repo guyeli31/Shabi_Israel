@@ -82,7 +82,9 @@
       "Bash(code \"C:\\\\Users\\\\User\\\\secrets\\\\supabase-access-token.txt\")",
       "Bash(curl -s -o /dev/null -w \"probe GET: %{http_code}\\\\n\" https://oaowwbwssfsohaskrgnc.supabase.co/functions/v1/telegram-bot)",
       "Bash(node scripts/telegram-setup.mjs webhook \"C:\\\\Users\\\\User\\\\secrets\\\\telegram.env\")",
-      "Bash(sed -E 's/start=[0-9a-f]+/start=<hidden>/' /c/Users/User/secrets/telegram-start-link.txt)"
+      "Bash(sed -E 's/start=[0-9a-f]+/start=<hidden>/' /c/Users/User/secrets/telegram-start-link.txt)",
+      "PowerShell(Start-Process \"C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--WORKSPACE-Shabi-Israel\\\\7c248b72-7e80-4604-b495-418fa207bb3d\\\\scratchpad\\\\life-insurance.html\")",
+      "Bash(node -e \"const m=[51.75,63,66.5,86.13,107.5,115,123.75,133.75,145,157.5,173.75,190,208.75,231.25,252.5,277.5,306.25,310.625,315,343.75,381.25,410,441.25,481.25,537.5,613.75,706.25,806.25,910,1007.5,1102.5,1211.25,1346.25,1497.5,2012.5,2300,2640,2977.5,3311.25,3676.25,3840,4262.5,4731.25,5251.25];let s=0;m.forEach\\(\\(v,i\\)=>{s+=v*12;if\\([65-36,79-36].includes\\(i\\)\\)console.log\\(36+i,s.toFixed\\(0\\)\\)}\\)\")"
     ]
   }
 }

@@ -14,7 +14,7 @@ import { tabSlug } from '../utils/queryString.js';
 import { mountCombobox } from '../utils/combobox.js';
 import { getTitleAbbreviationsHtml } from '../data/titleConstants.js';
 import { attachStickyShadow } from '../utils/stickyShadow.js';
-import { revealMsg } from './msgScroll.js';
+import { revealMsg, revealAtTop } from './msgScroll.js';
 import { wireSectionCollapse } from '../render/sectionCollapse.js';
 import { mountAccordionTabs } from '../render/subTabs.js';
 import { filePickerHTML } from './render/formControls.js';
@@ -31,6 +31,12 @@ import { landingSettingsPayload } from './landingSettingsPayload.js';
 import { trackAdmin, readFields, fieldList } from './trackAdmin.js';
 import { loadPlayersMetadata } from '../data/supabasePlayersMetadata.js';
 import { fetchSourceLeagueName } from './supabaseAdmin.js';
+import { supabase } from '../data/supabaseClient.js';
+import {
+    createSyncLog, friendlySyncError, followRosterRequest, latestSiteEventId, streamSiteEvents,
+    collapsibleLogHTML, wireLogCollapse,
+} from './syncLog.js';
+import { createStageTracker, expectedSeconds, fmtDuration } from './syncProgress.js';
 import { displayPlayerName, alternateName } from '../utils/nameDisplay.js';
 import { restartSplash, endSplash } from '../utils/splash.js';
 import { formatMatchDay } from '../utils/matchTime.js';
@@ -582,6 +588,19 @@ async function renderAddLeagueForm(container, displayOrder, draftId = null) {
                     <small class="form-hint">Existing players autocomplete; a new name is registered when the league is created.</small>
                 </div>
 
+                <div class="form-group">
+                    <label for="roster-fetch-btn">Or fetch them from the source site</label>
+                    <small class="form-hint">Reads the players and their flags from the league named in <b>Sync Source League Name</b> above, and replaces the Roster below with them. Flag images the site doesn't have yet are added on the way.</small>
+                    <div class="sync-eta" id="roster-fetch-eta"></div>
+                    <button class="btn btn-secondary btn-sm" id="roster-fetch-btn" type="button" data-selftrack disabled>Fetch from Source</button>
+                    <div id="roster-fetch-run" hidden>
+                        <!-- As in Sync → Run Now: the stage timers sit OUTSIDE the
+                             collapsible log, so progress stays visible when the log is hidden. -->
+                        <div class="sync-stages-panel" id="roster-fetch-stages" hidden></div>
+                        ${collapsibleLogHTML('roster-fetch', 'Activity log', '<div id="roster-fetch-log" style="margin-top:var(--space-md)"></div>')}
+                    </div>
+                </div>
+
                 <div id="csv-source-msg" class="form-hint" style="margin-bottom:var(--space-sm)"></div>
 
                 <div class="players-list-head">
@@ -789,6 +808,7 @@ async function renderAddLeagueForm(container, displayOrder, draftId = null) {
         state.importOverrides = d.overrides || [];
         state.csvText = (d.csvText && !p.ManualEntry) ? d.csvText : null;
         document.getElementById('new-source-name').value = p.SourceLeagueName || '';
+        document.getElementById('new-source-name').dispatchEvent(new Event('input'));
 
         const flags = p.CustomFlags || {};
         const retired = new Set(p.RetiredPlayers || []);
@@ -976,6 +996,7 @@ async function renderAddLeagueForm(container, displayOrder, draftId = null) {
             // A lookup failure must not cost the admin the rest of the preset.
             if (!sourceName) sourceName = await fetchSourceLeagueName(sourceId).catch(() => null);
             document.getElementById('new-source-name').value = sourceName || '';
+            document.getElementById('new-source-name').dispatchEvent(new Event('input'));
             const sourceNote = sourceName
                 ? ` Sync Source League Name "${esc(sourceName)}" copied.`
                 : ' The preset has no Sync Source League Name.';
@@ -1234,6 +1255,144 @@ async function renderAddLeagueForm(container, displayOrder, draftId = null) {
         );
     }
     mountImporter();
+
+    // ── Fetch from Source — the roster of a league that only exists there yet ──
+    // Reads the players + flags of the league named in Sync Source League Name
+    // (sql/source_roster_fetch.sql → sync-source.yml in roster-only mode) and
+    // REPLACES the Roster with them — no prompt, by design: it is a button you
+    // press to get exactly that list. The table changes only on success; a
+    // failure leaves it as it was. Same progress UI as Sync → Run Now (stage
+    // timers, then a collapsible activity log), from the same modules.
+    const sourceNameInput = document.getElementById('new-source-name');
+    const rosterFetchBtn = document.getElementById('roster-fetch-btn');
+    let rosterFetchRunning = false;
+
+    function rosterFetchSeconds() {
+        return ['dispatch', 'startup', 'connect', 'roster'].reduce((sum, k) => sum + expectedSeconds(k), 0);
+    }
+    function refreshRosterFetch() {
+        const name = sourceNameInput.value.trim();
+        rosterFetchBtn.disabled = rosterFetchRunning || !name;
+        const eta = document.getElementById('roster-fetch-eta');
+        eta.innerHTML = name
+            ? `Estimated run time <b>~${fmtDuration(rosterFetchSeconds())}</b>, if everything runs smoothly.`
+            : 'Fill in the Sync Source League Name above to fetch its players.';
+    }
+    // Load Preset and a reloaded draft fill the field in code; both fire `input`.
+    sourceNameInput.addEventListener('input', refreshRosterFetch);
+    refreshRosterFetch();
+    wireLogCollapse(container);
+
+    /** Pour a finished fetch into the Roster, replacing whatever it held. */
+    async function applyFetchedRoster(res) {
+        await ensureAcData();
+        const known = new Set(_acPlayerNames);
+        // A flag the run just added to the bucket is offered in every flag
+        // dropdown from now on, like one uploaded by hand.
+        for (const code of res.flags_added || []) registerFlagCode(code);
+        state.players = (res.players || []).map(p => ({
+            name: p.name,
+            flag: p.flag || 'IL',
+            retired: false,
+            isNew: !known.has(p.name),
+        }));
+        // The fetched roster is the answer to "who plays?" — an imported file
+        // answering it differently goes, exactly as with a preset roster.
+        clearImport({ keepMessage: true });
+        rerenderPlayers();
+        return state.players.filter(p => p.isNew).length;
+    }
+
+    rosterFetchBtn.addEventListener('click', async () => {
+        const sourceName = sourceNameInput.value.trim();
+        if (!sourceName || rosterFetchRunning) return;
+        rosterFetchRunning = true;
+        refreshRosterFetch();
+        trackAdmin(`Add League: fetch roster from source — ${sourceName}`);
+
+        const runEl = document.getElementById('roster-fetch-run');
+        const stagesEl = document.getElementById('roster-fetch-stages');
+        runEl.hidden = false;
+        const runLog = createSyncLog(document.getElementById('roster-fetch-log'), { reveal: false });
+        runLog.clear();
+        runLog.log(`Fetching the players of "${esc(sourceName)}" from the source site…`, 'info');
+
+        stagesEl.hidden = false;
+        const tracker = createStageTracker(stagesEl, [{ key: 'roster', id: 'roster', title: 'Reading the players' }]);
+        revealAtTop(stagesEl);
+        tracker.begin('dispatch');
+
+        // The connection story (connecting / signing in) is written as site-level
+        // events — the same stream Run Now shows in its global log.
+        const siteSince = await latestSiteEventId();
+        let finished = false;
+        let siteFailed = false;
+        let lastAlive = 0;
+        const siteLogger = {
+            ...runLog,
+            log: (msg, type = 'info', when = null) => {
+                tracker.complete('startup');
+                tracker.begin('connect');
+                runLog.log(msg, type, when);
+            },
+        };
+
+        try {
+            const { data: requestId, error } = await supabase.rpc('request_source_roster', { p_source_name: sourceName });
+            if (error) throw error;
+            runLog.log('Request sent to the league site.', 'info');
+
+            // Ends by itself once `finished` is set (or on its own deadline).
+            streamSiteEvents(siteSince, siteLogger, {
+                stopWhen: () => finished,
+                onError: () => { siteFailed = true; },
+                onAlive: () => { lastAlive = Date.now(); },
+            });
+            const res = await followRosterRequest(requestId, runLog, {
+                onAccepted: () => { tracker.complete('dispatch'); tracker.begin('startup'); },
+                onRunning: () => {
+                    tracker.complete('startup');
+                    tracker.complete('connect');
+                    tracker.begin('roster');
+                },
+                aliveAt: () => lastAlive,
+            });
+
+            if (!res) {
+                tracker.stop();
+            } else if (res.status === 'error') {
+                // A sign-in failure was already said by the site stream, in the
+                // same words — don't say it twice.
+                if (!siteFailed) runLog.log(esc(res.message || 'The fetch failed.'), 'error');
+                runLog.log('The Roster was left as it was.', 'info');
+                tracker.stop();
+            } else {
+                const newCount = await applyFetchedRoster(res);
+                tracker.complete('roster');
+                tracker.done();
+                const n = state.players.length;
+                runLog.log(`Roster replaced — ${n} player${n === 1 ? '' : 's'} from "${esc(sourceName)}"`
+                    + `${newCount ? `, ${newCount} of them new to the site` : ''}.`, 'success');
+                if (res.skipped > 0) {
+                    runLog.log(`${res.skipped} unnamed entr${res.skipped === 1 ? 'y' : 'ies'} on the source ${res.skipped === 1 ? 'was' : 'were'} skipped.`, 'info');
+                }
+                if ((res.flags_added || []).length) {
+                    runLog.log(`New flag image(s) added to the site: ${res.flags_added.map(esc).join(', ')}.`, 'info');
+                }
+                if ((res.flags_failed || []).length) {
+                    runLog.log(`Couldn't add the flag image for ${res.flags_failed.map(esc).join(', ')} automatically — upload it with Upload Flag below. The player's flag code is set either way.`, 'warning');
+                }
+                showMsg('add-msg', `Roster replaced with ${n} player${n === 1 ? '' : 's'} from the source site.`, 'success');
+            }
+        } catch (err) {
+            runLog.log(friendlySyncError(err), 'error');
+            tracker.stop();
+        } finally {
+            finished = true;
+            rosterFetchRunning = false;
+            refreshRosterFetch();
+        }
+    });
 
     // Fill the form from the queued draft, once every field it writes to is
     // wired — the duration and leaderboard toggles are driven by dispatched

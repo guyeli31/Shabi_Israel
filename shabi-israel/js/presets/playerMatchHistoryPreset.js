@@ -149,6 +149,9 @@ export function buildPlayerMatchHistoryPreset({ playerMatches, leagueConfig, par
             luck: avgLuck,
             result:      statLine,
             matchPoints: statLine,
+            // The line spans Pts/Result AND Score (empty in this row), so it no
+            // longer sets the width of a column of single digits.
+            _spans: { matchPoints: 2, result: 2 },
         };
     };
 

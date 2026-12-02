@@ -28,7 +28,7 @@ import { wireSectionCollapse } from '../render/sectionCollapse.js';
 import { thLabel } from '../utils/helpers.js';
 import {
     createSyncLog, friendlySyncError, latestEventId, pollSyncDispatch, streamSyncEvents,
-    latestSiteEventId, streamSiteEvents, loadLastRun,
+    latestSiteEventId, streamSiteEvents, loadLastRun, collapsibleLogHTML, wireLogCollapse,
 } from './syncLog.js';
 import { createStageTracker, estimateRunSeconds, fmtDuration } from './syncProgress.js';
 import { loadMailState, mailSectionsHTML, wireMailSections } from './mailSync.js';
@@ -696,66 +696,6 @@ function planCardHTML(pl, active, settings) {
             </div>
           </div>
         </div>`;
-}
-
-// ── Log hide/show (persisted) ──────────────────────────────────────────────
-// Any sync log block (a Run Now report or a plan's last-run panel) can be
-// collapsed. The choice sticks per block via localStorage, so a log the admin
-// hid stays hidden across visits.
-const LOG_HIDDEN_KEY = 'bgsync-log-hidden';
-
-function logHiddenSet() {
-    try { return new Set(JSON.parse(localStorage.getItem(LOG_HIDDEN_KEY) || '[]')); }
-    catch { return new Set(); }
-}
-function setLogHidden(key, hidden) {
-    const s = logHiddenSet();
-    if (hidden) s.add(key); else s.delete(key);
-    try { localStorage.setItem(LOG_HIDDEN_KEY, JSON.stringify([...s])); } catch { /* ignore */ }
-}
-
-/**
- * Wrap a log block in a header toggle that hides/shows the body. `key` persists
- * the collapsed state; `titleHTML` is the header label (may contain markup).
- */
-function collapsibleLogHTML(key, titleHTML, bodyHTML) {
-    return `
-        <div class="sync-log-collapsible" data-log-key="${esc(key)}">
-            <button type="button" class="sync-log-toggle" aria-expanded="true">
-                <span class="sync-log-caret">&#9662;</span>
-                <span class="sync-log-title">${titleHTML}</span>
-                <span class="sync-log-hint">Hide</span>
-            </button>
-            <div class="sync-log-body">${bodyHTML}</div>
-        </div>`;
-}
-
-/** Apply persisted hide state + wire the toggle for every log block. */
-function wireLogCollapse(container) {
-    const hidden = logHiddenSet();
-    container.querySelectorAll('.sync-log-collapsible').forEach((wrap) => {
-        if (wrap.dataset.logWired) return; // idempotent — safe to re-call after Add Plan
-        wrap.dataset.logWired = '1';
-        const key = wrap.dataset.logKey;
-        const body = wrap.querySelector(':scope > .sync-log-body');
-        const btn = wrap.querySelector(':scope > .sync-log-toggle');
-        if (!body || !btn) return;
-        const caret = btn.querySelector('.sync-log-caret');
-        const hint = btn.querySelector('.sync-log-hint');
-        const apply = (isHidden) => {
-            body.hidden = isHidden;
-            wrap.classList.toggle('is-collapsed', isHidden);
-            if (caret) caret.innerHTML = isHidden ? '&#9656;' : '&#9662;';
-            if (hint) hint.textContent = isHidden ? 'Show' : 'Hide';
-            btn.setAttribute('aria-expanded', String(!isHidden));
-        };
-        apply(hidden.has(key));
-        btn.addEventListener('click', () => {
-            const next = !body.hidden;
-            apply(next);
-            setLogHidden(key, next);
-        });
-    });
 }
 
 /**
