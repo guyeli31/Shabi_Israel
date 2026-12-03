@@ -101,6 +101,14 @@ export const ART_POSITIONS = [
     { id: 'bottom', label: 'Bottom', css: 'center 100%' },
 ];
 
+/** Text size of the whole card. 'l' is the original design; the others scale
+ *  every font size in it (not the spacing) through --cg-fs. */
+export const FONT_SIZES = [
+    { id: 'l', label: 'Large',  scale: 1 },
+    { id: 'm', label: 'Medium', scale: .9 },
+    { id: 's', label: 'Small',  scale: .8 },
+];
+
 export const CONFETTI_PALETTES = [
     { id: 'gold',    label: 'Gold',    colors: ['#f7d57a', '#e9b443', '#fff2c4', '#c9952e', '#ffffff', '#ffcf5a'] },
     { id: 'festive', label: 'Festive', colors: ['#f43f5e', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#facc15', '#ffffff'] },
@@ -118,6 +126,8 @@ export const DEFAULT_CONFIG = {
     backdrop: true,
     flags: true,
     stat: true,
+    endDate: true,              // the league's last day beside "has ended"
+    fontSize: 'l',              // 'l' (the original), 'm', 's'
     lookbackMonths: 1,          // 0 = this month only, 1 = this + last month
     confetti: {
         on: true,
@@ -182,7 +192,7 @@ export function findRecentChampions(leagues, meta = {}, { now = new Date(), look
             stat: statFor(l.leagueType, leader),
         });
     }
-    out.sort((a, b) => (b.end.y - a.end.y) || (b.end.m - a.end.m) || (b.end.d - a.end.d));
+    out.sort(byPriority);
     return out.slice(0, MAX_CHAMPIONS);
 }
 
@@ -245,9 +255,20 @@ export function sampleChampions(leagues, meta = {}, count = 3, { rng = Math.rand
             stat: statFor(l.leagueType, row),
         });
     }
-    out.sort((a, b) => (b.end.y - a.end.y) || (b.end.m - a.end.m) || (b.end.d - a.end.d));
+    out.sort(byPriority);
     return out;
 }
+
+/**
+ * The order the notice lists champions in, top to bottom: Doubling leagues,
+ * then UBC, then every other type; within a type, the newest ending first.
+ * It is applied BEFORE the cut to MAX_CHAMPIONS, so a Doubling league is
+ * never dropped to make room for a newer league of another type.
+ */
+export const TYPE_PRIORITY = ['doubling', 'ubc'];
+const typeRank = (t) => { const i = TYPE_PRIORITY.indexOf(t || 'doubling'); return i < 0 ? TYPE_PRIORITY.length : i; };
+export const byPriority = (a, b) => (typeRank(a.leagueType) - typeRank(b.leagueType))
+    || (b.end.y - a.end.y) || (b.end.m - a.end.m) || (b.end.d - a.end.d);
 
 /** The figure the league RANKS by, so the stat shown is the one that won it. */
 function statFor(type, r) {
@@ -262,12 +283,23 @@ function statFor(type, r) {
 
 export const championsSignature = (champs) => champs.map((c) => c.leagueId).sort().join('|');
 
+// The device remembers every league whose champion it has SHOWN (not only the
+// last set): a notice already seen never comes back because the order changed,
+// a league aged out of the window, or the page was left without closing it.
+// Only a league this device has not shown yet brings the notice back.
+// (The stored value used to be one pipe-joined set; it reads the same way.)
+const seenIds = () => {
+    try { return new Set((localStorage.getItem(CONGRATS_SEEN_KEY) || '').split('|').filter(Boolean)); }
+    catch { return new Set(); }
+};
+
 export function wasSeen(champs) {
-    try { return localStorage.getItem(CONGRATS_SEEN_KEY) === championsSignature(champs); }
+    try { const seen = seenIds(); return champs.every((c) => seen.has(c.leagueId)); }
     catch { return false; }
 }
 export function markSeen(champs) {
-    try { localStorage.setItem(CONGRATS_SEEN_KEY, championsSignature(champs)); } catch { /* private mode */ }
+    const ids = [...seenIds(), ...champs.map((c) => c.leagueId)];
+    try { localStorage.setItem(CONGRATS_SEEN_KEY, [...new Set(ids)].slice(-60).join('|')); } catch { /* private mode */ }
 }
 
 /* ── Config ──────────────────────────────────────────────────────────────── */
@@ -326,6 +358,8 @@ const CSS = `
        kept the light theme's value and the rows came out white on dark. */
     --cg-inset: color-mix(in srgb, var(--color-surface) 28%, var(--color-bg));
 }
+.cg[data-font="m"] { --cg-fs: .9; }
+.cg[data-font="s"] { --cg-fs: .8; }
 @keyframes cg-in { from { opacity: 0; transform: translateY(-12px) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .cg { animation: none; } }
 .cg-scroll { position: relative; z-index: 2; min-height: 0; overflow: hidden auto; }
@@ -344,7 +378,7 @@ const CSS = `
 .cg-x {
     position: absolute; top: 8px; right: 10px; z-index: 4;
     width: 30px; height: 30px; padding: 0; display: grid; place-items: center;
-    font-size: 21px; line-height: 1; border: 0; border-radius: 50%;
+    font-size: calc(21px * var(--cg-fs, 1)); line-height: 1; border: 0; border-radius: 50%;
     background: rgba(0,0,0,.38); color: #fff; cursor: pointer; backdrop-filter: blur(3px);
 }
 .cg-x:hover { background: rgba(0,0,0,.62); }
@@ -359,11 +393,11 @@ const CSS = `
 .cg[data-lang="he"] .cg-body, .cg[data-lang="he"] .cg-foot { direction: rtl; text-align: right; }
 .cg-eyebrow {
     display: block; margin-bottom: 4px;
-    font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
+    font-size: calc(11px * var(--cg-fs, 1)); font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
     color: #e9b443;
 }
-.cg-title { margin: 0 0 4px; font-size: clamp(20px, 2.8cqw + 11px, 26px); font-weight: 850; line-height: 1.2; }
-.cg-lead { margin: 0 0 var(--space-sm); font-size: 13.5px; line-height: 1.5; color: var(--color-text-secondary); }
+.cg-title { margin: 0 0 4px; font-size: calc(clamp(20px, 2.8cqw + 11px, 26px) * var(--cg-fs, 1)); font-weight: 850; line-height: 1.2; }
+.cg-lead { margin: 0 0 var(--space-sm); font-size: calc(13.5px * var(--cg-fs, 1)); line-height: 1.5; color: var(--color-text-secondary); }
 
 /* one league = ENDED line first, then the winner */
 .cg-list { display: flex; flex-direction: column; gap: 10px; margin: var(--space-sm) 0 0; padding: 0; list-style: none; }
@@ -373,18 +407,18 @@ const CSS = `
     background: var(--cg-inset);
     border-inline-start: 3px solid #e9b443;
 }
-.cg-ended { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--color-text-secondary); }
+.cg-ended { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: calc(13px * var(--cg-fs, 1)); color: var(--color-text-secondary); }
 .cg-league { font-weight: 700; color: var(--color-text); }
 .cg-ended .league-type-pill { font-size: .78em; padding: .1em .75em; }
 .cg-ended-word { font-weight: 600; }
-.cg-ended-date { font-size: 11.5px; color: var(--color-text-muted); }
+.cg-ended-date { font-size: calc(11.5px * var(--cg-fs, 1)); color: var(--color-text-muted); }
 .cg-winner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 7px; }
-.cg-winner-label { font-size: 12.5px; color: var(--color-text-muted); }
+.cg-winner-label { font-size: calc(12.5px * var(--cg-fs, 1)); color: var(--color-text-muted); }
 .cg-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3em .4em; direction: ltr; min-width: 0; max-width: 100%; }
-.cg-trophy { font-size: 18px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.cg-trophy { font-size: calc(18px * var(--cg-fs, 1)); line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
 .cg-flag { height: 1.15em; width: auto; border-radius: .15em; vertical-align: middle; }
 .cg-name {
-    font-size: 17px; font-weight: 850;
+    font-size: calc(17px * var(--cg-fs, 1)); font-weight: 850;
     background: linear-gradient(90deg, #b07a1c, #f7d57a 40%, #fff2c4 50%, #e9b443 62%, #b07a1c);
     background-size: 200% 100%;
     -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -397,12 +431,12 @@ const CSS = `
 }
 @keyframes cg-shine { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .cg-name { animation: none; } }
-.cg-chip { display: inline-flex; align-items: center; gap: .35em; font-size: 11px; font-weight: 700; padding: .2em .6em; border-radius: .4em; white-space: nowrap; }
-.cg-stat { font-size: 12px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.cg-chip { display: inline-flex; align-items: center; gap: .35em; font-size: calc(11px * var(--cg-fs, 1)); font-weight: 700; padding: .2em .6em; border-radius: .4em; white-space: nowrap; }
+.cg-stat { font-size: calc(12px * var(--cg-fs, 1)); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 
 .cg-foot { position: relative; z-index: 2; display: flex; justify-content: center; padding: var(--space-sm) var(--space-lg) var(--space-md); }
 .cg-close {
-    padding: .62em 2.2em; font: inherit; font-size: 14px; font-weight: 800;
+    padding: .62em 2.2em; font: inherit; font-size: calc(14px * var(--cg-fs, 1)); font-weight: 800;
     color: #2a1a06; background: linear-gradient(180deg, #ffe7a3, #e9b443);
     border: 1px solid #b88424; border-radius: var(--radius-full); cursor: pointer;
     box-shadow: 0 4px 14px rgba(233, 180, 67, .35);
@@ -414,7 +448,7 @@ const CSS = `
 .cg[data-count="4"] .cg-list, .cg[data-count="5"] .cg-list { gap: 7px; }
 .cg[data-count="4"] .cg-item, .cg[data-count="5"] .cg-item { padding: 7px 11px 8px; }
 .cg[data-count="4"] .cg-winner, .cg[data-count="5"] .cg-winner { margin-top: 4px; }
-.cg[data-count="4"] .cg-name, .cg[data-count="5"] .cg-name { font-size: 15.5px; }
+.cg[data-count="4"] .cg-name, .cg[data-count="5"] .cg-name { font-size: calc(15.5px * var(--cg-fs, 1)); }
 .cg[data-count="5"][data-variant="spotlight"] .cg-body,
 .cg[data-count="4"][data-variant="spotlight"] .cg-body { padding-top: 150px; }
 
@@ -457,7 +491,7 @@ const CSS = `
 }
 .cg[data-variant="trophy"] .cg-ended, .cg[data-variant="trophy"] .cg-winner { justify-content: center; }
 .cg[data-variant="trophy"] .cg-winner { flex-direction: column; gap: 4px; }
-.cg[data-variant="trophy"] .cg-trophy { font-size: 26px; }
+.cg[data-variant="trophy"] .cg-trophy { font-size: calc(26px * var(--cg-fs, 1)); }
 
 /* ══ D · Marquee — no artwork, a gold typographic band ════════════════════ */
 .cg-marquee {
@@ -465,10 +499,10 @@ const CSS = `
     background: radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, #e9b443 35%, var(--header-bg)) 0%, var(--header-bg) 70%);
     color: var(--header-text); overflow: hidden;
 }
-.cg-marquee-cup { display: block; font-size: 46px; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+.cg-marquee-cup { display: block; font-size: calc(46px * var(--cg-fs, 1)); line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
 .cg-marquee-word {
     display: block; margin: 6px 0 0;
-    font-size: clamp(26px, 5cqw + 10px, 36px); font-weight: 900; letter-spacing: .02em; line-height: 1.1;
+    font-size: calc(clamp(26px, 5cqw + 10px, 36px) * var(--cg-fs, 1)); font-weight: 900; letter-spacing: .02em; line-height: 1.1;
     background: linear-gradient(180deg, #fff2c4, #e9b443 60%, #b07a1c);
     -webkit-background-clip: text; background-clip: text; color: transparent;
 }
@@ -602,7 +636,7 @@ function itemHtml(c, t, lang, cfg) {
             <span class="cg-league">${escapeHtml(c.leagueTitle)}</span>
             <span class="league-type-pill type-${escapeHtml(c.leagueType)}">${escapeHtml(leagueTypeLabel(c.leagueType))}</span>
             <span class="cg-ended-word">${escapeHtml(t.ended)}</span>
-            <span class="cg-ended-date">· ${escapeHtml(endText(c.end, lang))}</span>
+            ${cfg.endDate ? `<span class="cg-ended-date">· ${escapeHtml(endText(c.end, lang))}</span>` : ''}
         </div>
         <div class="cg-winner">
             <span class="cg-winner-label">${escapeHtml(t.winner)}</span>
@@ -641,6 +675,7 @@ export function buildCongratsModal(cfg, { champions = [], lang = getPopupLang(),
     modal.className = 'cg';
     modal.dataset.variant = variant.id;
     modal.dataset.lang = lang;
+    modal.dataset.font = FONT_SIZES.some((f) => f.id === cfg.fontSize) ? cfg.fontSize : 'l';
     modal.dataset.confettiLayer = cfg.confetti.layer;
     modal.dataset.count = String(Math.min(champions.length, MAX_CHAMPIONS));
     champions = champions.slice(0, MAX_CHAMPIONS);
@@ -776,7 +811,6 @@ export async function mountCongratsNotice() {
     injectCongratsStyles();
     let overlay;
     const close = () => {
-        markSeen(champions);
         overlay.remove();
         document.removeEventListener('keydown', onKey, true);
     };
@@ -794,6 +828,7 @@ export async function mountCongratsNotice() {
     });
     overlay = build(getPopupLang());
     document.body.appendChild(overlay);
+    markSeen(champions);            // seen once SHOWN — closing is not required
     runCongratsConfetti(overlay, cfg);
     document.addEventListener('keydown', onKey, true);
     window.dispatchEvent(new CustomEvent('shabi:congrats-shown'));

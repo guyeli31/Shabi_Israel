@@ -118,7 +118,9 @@ body {
             <label class="lab-check"><input type="checkbox" id="opt-backdrop"> Backdrop</label>
             <label class="lab-check"><input type="checkbox" id="opt-flags"> Language flags</label>
             <label class="lab-check"><input type="checkbox" id="opt-stat"> Winning stat</label>
+            <label class="lab-check"><input type="checkbox" id="opt-enddate"> End date</label>
         </div>
+        <div class="lab-row" id="fontBtns" title="Text size of the whole card; Large is the original"></div>
     </div>
 
     <div class="lab-group"><h2>Confetti</h2>
@@ -153,7 +155,7 @@ body {
 
 <script type="module">
 import {
-    VARIANTS, ART, TREATMENTS, ART_POSITIONS, CONFETTI_PALETTES, DEFAULT_CONFIG, DEFAULT_COPY,
+    VARIANTS, ART, TREATMENTS, ART_POSITIONS, CONFETTI_PALETTES, FONT_SIZES, DEFAULT_CONFIG, DEFAULT_COPY,
     MAX_CHAMPIONS, CONGRATS_CONFIG_PATH, CONGRATS_STORAGE_KEY,
     mergeConfig, loadCongratsConfig, injectCongratsStyles,
     buildCongratsModal, runCongratsConfetti, findRecentChampions, sampleChampions, CONGRATS_TRACK,
@@ -353,6 +355,7 @@ function syncPanel() {
     btnRow('variantBtns', VARIANTS, () => cfg.variant, (v) => { cfg.variant = v; });
     btnRow('treatBtns', TREATMENTS, () => cfg.treat, (v) => cfg.treat = v);
     btnRow('posBtns', ART_POSITIONS, () => cfg.artPos, (v) => cfg.artPos = v);
+    btnRow('fontBtns', FONT_SIZES.map((f) => ({ id: f.id, label: `Text: ${f.label}` })), () => cfg.fontSize, (v) => cfg.fontSize = v);
     btnRow('paletteBtns', CONFETTI_PALETTES, () => cfg.confetti.palette, (v) => cfg.confetti.palette = v);
     btnRow('layerBtns', [{ id: 'behind', label: 'Behind text' }, { id: 'front', label: 'In front' }], () => cfg.confetti.layer, (v) => cfg.confetti.layer = v);
     btnRow('scopeBtns', [{ id: 'card', label: 'Inside card' }, { id: 'screen', label: 'Whole screen' }], () => cfg.confetti.scope, (v) => cfg.confetti.scope = v);
@@ -396,6 +399,7 @@ function syncPanel() {
     check('opt-backdrop', () => cfg.backdrop, (v) => cfg.backdrop = v);
     check('opt-flags', () => cfg.flags, (v) => cfg.flags = v);
     check('opt-stat', () => cfg.stat, (v) => cfg.stat = v);
+    check('opt-enddate', () => cfg.endDate, (v) => cfg.endDate = v);
     check('cf-on', () => cfg.confetti.on, (v) => cfg.confetti.on = v);
     check('cf-burst', () => cfg.confetti.burst, (v) => cfg.confetti.burst = v);
 }

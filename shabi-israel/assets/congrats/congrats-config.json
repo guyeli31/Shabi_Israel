@@ -10,6 +10,8 @@
   "backdrop": true,
   "flags": true,
   "stat": false,
+  "endDate": false,
+  "fontSize": "s",
   "lookbackMonths": 1,
   "confetti": {
     "on": true,
