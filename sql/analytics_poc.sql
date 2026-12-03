@@ -111,6 +111,16 @@ alter table public.analytics_events add column if not exists moved_banner boolea
 -- predating it; NO CHECK, same rationale as tab.
 alter table public.analytics_events add column if not exists promo_banner boolean;
 
+-- The league champions' congratulations (js/render/congratsNotice.js). Same
+-- model as promo_banner — a page-mark (🏆), never a click — with one forced
+-- difference: the notice opens only after the league RESULTS load, long after
+-- the pageview beacon, so it is true on the events fired AFTER it appears (its
+-- exit click always among them) and never on the pageview. Hence the dashboard
+-- marks a visit by ANY of its events (any_congrats_banner), not the entry one.
+-- Its exits are clicks ('Congrats: close' / 'x' / 'backdrop' / 'language xx'),
+-- the promo's five, one for one. Null on every other row; NO CHECK.
+alter table public.analytics_events add column if not exists congrats_banner boolean;
+
 -- Browser-navigation kind, set ONLY on the click events that record a Back /
 -- Forward / Refresh (see js/analytics.js). A Back/Forward/Refresh is not a DOM
 -- click but IS a deliberate navigation, so it is stored as a click carrying this
@@ -327,6 +337,9 @@ as $$
            -- dismissed, so counting marked rows would measure navigation, while
            -- counting sessions whose ENTRY carries it measures visits reached.
            (array_agg(promo_banner order by created_at) filter (where event_type = 'pageview'))[1] as entry_promo_banner,
+           -- congratsNotice.js: the congratulations appeared at some point in the
+           -- visit (any event — it can never be on the pageview, see the column).
+           nullif(bool_or(coalesce(congrats_banner, false)), false) as any_congrats_banner,
            (array_agg(page   order by created_at desc) filter (where event_type = 'pageview'))[1] as exit_page,
            (array_agg(player order by created_at desc) filter (where event_type = 'pageview'))[1] as exit_player
     from ev
@@ -518,6 +531,7 @@ as $$
                                   session_id, region, admin_user,
                                   moved_banner, -- TEMPORARY (movedNotice.js): 📦 page-mark
                                   promo_banner, -- TEMPORARY (promoNotice.js): 🎉 page-mark
+                                  congrats_banner, -- congratsNotice.js: 🏆 page-mark
                                   -- Browser Back/Forward/Refresh clicks carry these:
                                   -- nav_type drives the distinct ↩/↪/⟳ chip, and from_*
                                   -- names where the navigation came FROM. Null on every
@@ -543,7 +557,7 @@ as $$
                                   s.device_type, s.admin_user,
                                   s.entry_referrer, s.entry_page, s.entry_player,
                                   s.entry_league_id, s.entry_tab, s.entry_moved_banner,
-                                  s.entry_promo_banner,
+                                  s.entry_promo_banner, s.any_congrats_banner,
                                   s.exit_page, s.exit_player, tl.timeline
                            from sess s
                            cross join lateral (
@@ -556,6 +570,7 @@ as $$
                                       'tab',            x.tab,
                                       'moved_banner',   x.moved_banner,
                                       'promo_banner',   x.promo_banner,
+                                      'congrats_banner', x.congrats_banner,
                                       'click_target',   x.click_target,
                                       'duration_ms',    x.duration_ms,
                                       -- Back/Forward/Refresh rows: their own ↩/↪/⟳ chip + source.
@@ -656,7 +671,7 @@ as $$
   )
   select coalesce(jsonb_agg(t order by t.created_at desc), '[]'::jsonb) from (
     select created_at, page, league_id, player, tab, click_target, device_type,
-           session_id, region, admin_user, moved_banner, promo_banner,
+           session_id, region, admin_user, moved_banner, promo_banner, congrats_banner,
            nav_type, from_page, from_league_id, from_player
     from ev
     where q is not null and length(btrim(q)) > 0 and (
@@ -704,7 +719,7 @@ as $$
   select coalesce(jsonb_agg(t order by t.created_at), '[]'::jsonb) from (
     select created_at, event_type, page, league_id, player, tab,
            referrer_kind, device_type, region, session_id, admin_user,
-           duration_ms, click_target, moved_banner, promo_banner,
+           duration_ms, click_target, moved_banner, promo_banner, congrats_banner,
            nav_type, from_page, from_league_id, from_player
     from public.analytics_events
     where created_at >= from_date and created_at < to_date

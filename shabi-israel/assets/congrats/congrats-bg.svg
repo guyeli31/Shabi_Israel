@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1500" preserveAspectRatio="xMidYMid slice">
+  <!-- congrats-bg.svg — the "league champion" artwork for the Congrats notice.
+       Drawn from scratch in the spirit of the UBC artwork (assets/promo/UBC_champ.jpg):
+       a sunset over a harbour, a backgammon board in the foreground, an olive
+       branch at the side — and, instead of the crowned player, a crowned trophy
+       in a burst of gold light. Pure vector, nothing loaded, ~10 KB. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1838"/>
+      <stop offset=".30" stop-color="#3b2a5c"/>
+      <stop offset=".46" stop-color="#7d3b62"/>
+      <stop offset=".56" stop-color="#d0603f"/>
+      <stop offset=".60" stop-color="#f3a645"/>
+      <stop offset=".605" stop-color="#5a3756"/>
+      <stop offset=".75" stop-color="#2c2347"/>
+      <stop offset="1" stop-color="#15122a"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="600" cy="895" r="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe3a0" stop-opacity=".95"/>
+      <stop offset=".12" stop-color="#ffbd5c" stop-opacity=".75"/>
+      <stop offset=".45" stop-color="#e2683e" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#e2683e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glory" cx="600" cy="470" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd977" stop-opacity=".55"/>
+      <stop offset=".35" stop-color="#f6b546" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#f6b546" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9a6614"/>
+      <stop offset=".28" stop-color="#f7d57a"/>
+      <stop offset=".5" stop-color="#fff2c4"/>
+      <stop offset=".7" stop-color="#e9b443"/>
+      <stop offset="1" stop-color="#8a5a10"/>
+    </linearGradient>
+    <linearGradient id="goldV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset="1" stop-color="#a8701a"/>
+    </linearGradient>
+    <linearGradient id="board" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a2a1c"/>
+      <stop offset="1" stop-color="#22120c"/>
+    </linearGradient>
+    <linearGradient id="felt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2d4a3e"/>
+      <stop offset="1" stop-color="#16271f"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15122a" stop-opacity="0"/>
+      <stop offset="1" stop-color="#15122a" stop-opacity=".85"/>
+    </linearGradient>
+    <g id="ray"><polygon points="600,470 585,-200 615,-200"/></g>
+    <g id="leaf"><path d="M0 0 C 10 -14 34 -16 46 -4 C 32 4 12 8 0 0 Z"/></g>
+  </defs>
+
+  <!-- Sky, sea, sun -->
+  <rect width="1200" height="1500" fill="url(#sky)"/>
+  <rect width="1200" height="1500" fill="url(#sun)"/>
+
+  <!-- Stars, top band -->
+  <g fill="#fff" opacity=".55">
+    <circle cx="90" cy="80" r="2"/><circle cx="210" cy="190" r="1.4"/><circle cx="330" cy="60" r="1.8"/>
+    <circle cx="470" cy="150" r="1.2"/><circle cx="760" cy="70" r="1.6"/><circle cx="880" cy="170" r="1.3"/>
+    <circle cx="1010" cy="90" r="2"/><circle cx="1130" cy="210" r="1.4"/><circle cx="150" cy="300" r="1.1"/>
+    <circle cx="1060" cy="330" r="1.2"/><circle cx="640" cy="40" r="1.4"/>
+  </g>
+
+  <!-- Distant hills + harbour town on the horizon -->
+  <path d="M0 880 C 120 840 220 860 320 835 C 420 812 470 850 540 872 L 540 905 L 0 905 Z" fill="#3a2446" opacity=".9"/>
+  <path d="M680 875 C 760 830 860 845 960 815 C 1060 790 1130 820 1200 808 L 1200 905 L 680 905 Z" fill="#3a2446" opacity=".9"/>
+  <g fill="#2a1a38">
+    <rect x="40" y="862" width="26" height="43"/><rect x="70" y="850" width="18" height="55"/><rect x="92" y="868" width="30" height="37"/>
+    <rect x="128" y="845" width="14" height="60"/><rect x="146" y="872" width="40" height="33"/><rect x="190" y="858" width="22" height="47"/>
+    <rect x="880" y="852" width="24" height="53"/><rect x="908" y="866" width="34" height="39"/><rect x="946" y="840" width="16" height="65"/>
+    <rect x="966" y="860" width="28" height="45"/><rect x="998" y="848" width="20" height="57"/><rect x="1022" y="870" width="44" height="35"/>
+    <rect x="1070" y="855" width="18" height="50"/><rect x="1092" y="866" width="30" height="39"/>
+  </g>
+  <g fill="#ffd27a" opacity=".8">
+    <rect x="46" y="872" width="4" height="4"/><rect x="76" y="862" width="4" height="4"/><rect x="100" y="880" width="4" height="4"/>
+    <rect x="152" y="882" width="4" height="4"/><rect x="196" y="870" width="4" height="4"/><rect x="886" y="864" width="4" height="4"/>
+    <rect x="916" y="878" width="4" height="4"/><rect x="972" y="872" width="4" height="4"/><rect x="1004" y="860" width="4" height="4"/>
+    <rect x="1030" y="882" width="4" height="4"/><rect x="1098" y="878" width="4" height="4"/>
+  </g>
+
+  <!-- Sun reflection on the water -->
+  <g fill="#ffcf7a" opacity=".55">
+    <rect x="520" y="915" width="160" height="5" rx="2.5"/><rect x="545" y="935" width="110" height="4" rx="2"/>
+    <rect x="500" y="958" width="200" height="4" rx="2" opacity=".7"/><rect x="560" y="982" width="80" height="4" rx="2"/>
+    <rect x="530" y="1008" width="140" height="3" rx="1.5" opacity=".6"/><rect x="575" y="1034" width="50" height="3" rx="1.5"/>
+  </g>
+
+  <!-- The glory: rays behind the trophy -->
+  <rect width="1200" height="1500" fill="url(#glory)"/>
+  <g fill="#ffd977" opacity=".10">
+    <use href="#ray"/><use href="#ray" transform="rotate(15 600 470)"/><use href="#ray" transform="rotate(30 600 470)"/>
+    <use href="#ray" transform="rotate(45 600 470)"/><use href="#ray" transform="rotate(60 600 470)"/><use href="#ray" transform="rotate(75 600 470)"/>
+    <use href="#ray" transform="rotate(-15 600 470)"/><use href="#ray" transform="rotate(-30 600 470)"/><use href="#ray" transform="rotate(-45 600 470)"/>
+    <use href="#ray" transform="rotate(-60 600 470)"/><use href="#ray" transform="rotate(-75 600 470)"/>
+    <use href="#ray" transform="rotate(90 600 470)"/><use href="#ray" transform="rotate(-90 600 470)"/>
+    <use href="#ray" transform="rotate(105 600 470)"/><use href="#ray" transform="rotate(-105 600 470)"/>
+  </g>
+
+  <!-- Laurel wreath -->
+  <g fill="#e6b54a" opacity=".9">
+    <path d="M600 730 C 470 720 400 620 410 470" fill="none" stroke="#c9952e" stroke-width="6" stroke-linecap="round"/>
+    <path d="M600 730 C 730 720 800 620 790 470" fill="none" stroke="#c9952e" stroke-width="6" stroke-linecap="round"/>
+    <use href="#leaf" transform="translate(548 724) rotate(200) scale(1.1)"/>
+    <use href="#leaf" transform="translate(500 708) rotate(190) scale(1.1)"/>
+    <use href="#leaf" transform="translate(458 680) rotate(175) scale(1.1)"/>
+    <use href="#leaf" transform="translate(428 640) rotate(160) scale(1.1)"/>
+    <use href="#leaf" transform="translate(412 592) rotate(145) scale(1.1)"/>
+    <use href="#leaf" transform="translate(408 540) rotate(128) scale(1.05)"/>
+    <use href="#leaf" transform="translate(412 492) rotate(112) scale(1)"/>
+    <use href="#leaf" transform="translate(470 700) rotate(-35) scale(.95)"/>
+    <use href="#leaf" transform="translate(430 650) rotate(-50) scale(.95)"/>
+    <use href="#leaf" transform="translate(414 598) rotate(-65) scale(.95)"/>
+    <use href="#leaf" transform="translate(410 545) rotate(-80) scale(.9)"/>
+    <use href="#leaf" transform="translate(652 724) rotate(-20) scale(1.1)"/>
+    <use href="#leaf" transform="translate(700 708) rotate(-10) scale(1.1)"/>
+    <use href="#leaf" transform="translate(742 680) rotate(5) scale(1.1)"/>
+    <use href="#leaf" transform="translate(772 640) rotate(20) scale(1.1)"/>
+    <use href="#leaf" transform="translate(788 592) rotate(35) scale(1.1)"/>
+    <use href="#leaf" transform="translate(792 540) rotate(52) scale(1.05)"/>
+    <use href="#leaf" transform="translate(788 492) rotate(68) scale(1)"/>
+    <use href="#leaf" transform="translate(730 700) rotate(215) scale(.95)"/>
+    <use href="#leaf" transform="translate(770 650) rotate(230) scale(.95)"/>
+    <use href="#leaf" transform="translate(786 598) rotate(245) scale(.95)"/>
+    <use href="#leaf" transform="translate(790 545) rotate(260) scale(.9)"/>
+  </g>
+
+  <!-- The trophy -->
+  <g>
+    <path d="M492 400 C 420 400 420 500 505 520" fill="none" stroke="url(#goldV)" stroke-width="16"/>
+    <path d="M708 400 C 780 400 780 500 695 520" fill="none" stroke="url(#goldV)" stroke-width="16"/>
+    <path d="M482 380 L 718 380 C 718 520 668 590 600 600 C 532 590 482 520 482 380 Z" fill="url(#gold)"/>
+    <path d="M482 380 L 718 380 L 714 400 L 486 400 Z" fill="#fff3c8" opacity=".6"/>
+    <path d="M520 410 C 524 500 552 560 590 580" fill="none" stroke="#fff6d6" stroke-width="7" opacity=".55" stroke-linecap="round"/>
+    <rect x="585" y="598" width="30" height="50" fill="url(#gold)"/>
+    <ellipse cx="600" cy="652" rx="54" ry="12" fill="url(#gold)"/>
+    <rect x="540" y="652" width="120" height="44" rx="4" fill="url(#gold)"/>
+    <rect x="522" y="694" width="156" height="22" rx="4" fill="#7a4e12"/>
+    <rect x="560" y="664" width="80" height="18" rx="2" fill="#5b3a0c" opacity=".55"/>
+    <!-- two dice on the cup: a 6 and a 5 -->
+    <g transform="translate(560 474) rotate(-10)">
+      <rect x="-30" y="-30" width="60" height="60" rx="11" fill="#fffaf0" stroke="#9a6614" stroke-width="3"/>
+      <circle cx="-14" cy="-15" r="5.5" fill="#2a1a38"/><circle cx="14" cy="-15" r="5.5" fill="#2a1a38"/>
+      <circle cx="-14" cy="0" r="5.5" fill="#2a1a38"/><circle cx="14" cy="0" r="5.5" fill="#2a1a38"/>
+      <circle cx="-14" cy="15" r="5.5" fill="#2a1a38"/><circle cx="14" cy="15" r="5.5" fill="#2a1a38"/>
+    </g>
+    <g transform="translate(640 468) rotate(9)">
+      <rect x="-30" y="-30" width="60" height="60" rx="11" fill="#fffaf0" stroke="#9a6614" stroke-width="3"/>
+      <circle cx="-14" cy="-14" r="5.5" fill="#2a1a38"/><circle cx="14" cy="-14" r="5.5" fill="#2a1a38"/>
+      <circle cx="0" cy="0" r="5.5" fill="#2a1a38"/>
+      <circle cx="-14" cy="14" r="5.5" fill="#2a1a38"/><circle cx="14" cy="14" r="5.5" fill="#2a1a38"/>
+    </g>
+  </g>
+
+  <!-- The crown above it -->
+  <g transform="translate(600 318)">
+    <path d="M-88 34 L -100 -40 L -50 0 L 0 -62 L 50 0 L 100 -40 L 88 34 Z" fill="url(#gold)" stroke="#8a5a10" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="-90" y="30" width="180" height="20" rx="4" fill="url(#gold)" stroke="#8a5a10" stroke-width="3"/>
+    <circle cx="-100" cy="-42" r="9" fill="#fff1c2"/><circle cx="0" cy="-64" r="10" fill="#fff1c2"/><circle cx="100" cy="-42" r="9" fill="#fff1c2"/>
+    <circle cx="-44" cy="40" r="6" fill="#b3261e"/><circle cx="0" cy="40" r="7" fill="#1f5fbf"/><circle cx="44" cy="40" r="6" fill="#b3261e"/>
+  </g>
+
+  <!-- Olive branch, front left (as in the UBC photo) -->
+  <g fill="#3c4a35" opacity=".85">
+    <path d="M-20 1150 C 60 1040 110 980 210 900" fill="none" stroke="#2c3627" stroke-width="7"/>
+    <use href="#leaf" transform="translate(30 1080) rotate(-70) scale(1.5)"/>
+    <use href="#leaf" transform="translate(70 1030) rotate(-20) scale(1.5)"/>
+    <use href="#leaf" transform="translate(100 1000) rotate(-80) scale(1.4)"/>
+    <use href="#leaf" transform="translate(140 960) rotate(-25) scale(1.4)"/>
+    <use href="#leaf" transform="translate(170 935) rotate(-85) scale(1.3)"/>
+    <use href="#leaf" transform="translate(196 912) rotate(-35) scale(1.2)"/>
+  </g>
+
+  <!-- Backgammon board, foreground, in perspective -->
+  <g>
+    <path d="M150 1170 L 1050 1170 L 1230 1500 L -30 1500 Z" fill="url(#board)"/>
+    <path d="M190 1192 L 585 1192 L 560 1500 L 0 1500 Z" fill="url(#felt)"/>
+    <path d="M615 1192 L 1010 1192 L 1200 1500 L 640 1500 Z" fill="url(#felt)"/>
+    <g opacity=".95">
+      <path d="M190 1192 L 256 1192 L 220 1330 Z" fill="#c8b48a"/>
+      <path d="M256 1192 L 322 1192 L 280 1330 Z" fill="#8e2f2a"/>
+      <path d="M322 1192 L 388 1192 L 342 1330 Z" fill="#c8b48a"/>
+      <path d="M388 1192 L 454 1192 L 404 1330 Z" fill="#8e2f2a"/>
+      <path d="M454 1192 L 520 1192 L 466 1330 Z" fill="#c8b48a"/>
+      <path d="M520 1192 L 585 1192 L 528 1330 Z" fill="#8e2f2a"/>
+      <path d="M615 1192 L 681 1192 L 672 1330 Z" fill="#c8b48a"/>
+      <path d="M681 1192 L 747 1192 L 734 1330 Z" fill="#8e2f2a"/>
+      <path d="M747 1192 L 813 1192 L 796 1330 Z" fill="#c8b48a"/>
+      <path d="M813 1192 L 879 1192 L 858 1330 Z" fill="#8e2f2a"/>
+      <path d="M879 1192 L 945 1192 L 920 1330 Z" fill="#c8b48a"/>
+      <path d="M945 1192 L 1010 1192 L 982 1330 Z" fill="#8e2f2a"/>
+    </g>
+    <!-- checkers -->
+    <g stroke="#00000055" stroke-width="2">
+      <ellipse cx="222" cy="1214" rx="28" ry="12" fill="#f1ead8"/><ellipse cx="222" cy="1234" rx="29" ry="12" fill="#f1ead8"/>
+      <ellipse cx="222" cy="1255" rx="30" ry="13" fill="#f1ead8"/>
+      <ellipse cx="420" cy="1214" rx="28" ry="12" fill="#2b2b33"/><ellipse cx="420" cy="1234" rx="29" ry="12" fill="#2b2b33"/>
+      <ellipse cx="780" cy="1214" rx="28" ry="12" fill="#f1ead8"/><ellipse cx="780" cy="1234" rx="29" ry="12" fill="#f1ead8"/>
+      <ellipse cx="978" cy="1214" rx="28" ry="12" fill="#2b2b33"/><ellipse cx="978" cy="1234" rx="29" ry="12" fill="#2b2b33"/>
+      <ellipse cx="978" cy="1255" rx="30" ry="13" fill="#2b2b33"/><ellipse cx="978" cy="1277" rx="31" ry="13" fill="#2b2b33"/>
+    </g>
+    <!-- dice on the bar -->
+    <g transform="translate(560 1390) rotate(-14)">
+      <rect x="-34" y="-34" width="68" height="68" rx="11" fill="#fffaf0"/>
+      <circle cx="-15" cy="-15" r="7" fill="#1b1838"/><circle cx="15" cy="15" r="7" fill="#1b1838"/>
+    </g>
+    <g transform="translate(650 1412) rotate(10)">
+      <rect x="-34" y="-34" width="68" height="68" rx="11" fill="#fffaf0"/>
+      <circle cx="-15" cy="-15" r="7" fill="#1b1838"/><circle cx="15" cy="-15" r="7" fill="#1b1838"/>
+      <circle cx="-15" cy="15" r="7" fill="#1b1838"/><circle cx="15" cy="15" r="7" fill="#1b1838"/>
+      <circle cx="-15" cy="0" r="7" fill="#1b1838"/><circle cx="15" cy="0" r="7" fill="#1b1838"/>
+    </g>
+  </g>
+  <rect y="1050" width="1200" height="450" fill="url(#fade)"/>
+</svg>

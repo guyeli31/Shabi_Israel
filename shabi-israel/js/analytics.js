@@ -58,6 +58,9 @@ import { mountMovedNotice, movedBannerActive } from './render/movedNotice.js';
 // announcement has run its course (it stops rendering on its own past the
 // `endsOn` date in assets/promo/promo-config.json).
 import { mountPromoNotice, promoBannerActive } from './render/promoNotice.js';
+// The league champions' congratulations (js/render/congratsNotice.js). Recorded
+// the promo's way — a page-mark column plus its exit clicks — see below.
+import { mountCongratsNotice } from './render/congratsNotice.js';
 
 // TEMPORARY (with movedNotice.js). Resolved ONCE, up front, before the pageview
 // below: true while the "we moved" banner is on screen this page. Stamped onto
@@ -129,6 +132,16 @@ let PROMO_BANNER = (IS_APP_PAGE && promoBannerActive()) || null;
 // The pageview itself has already gone and cannot be amended (insert-only), so
 // that one row stays unmarked; see announceShown() in promoNotice.js.
 window.addEventListener('shabi:promo-shown', () => { PROMO_BANNER = true; });
+
+// The champions' congratulations, as a page-mark (🏆) — same reasoning as
+// PROMO_BANNER: its appearing is something the site did, not a click. Unlike the
+// promo it can NEVER be known at pageview time: whether it shows depends on
+// league results, which arrive long after the beacon. So it starts unset and
+// flips when the notice actually mounts; every later event of the page — the
+// exit click above all — carries it, and the dashboard marks the visit if any
+// of its events does.
+let CONGRATS_BANNER = null;
+window.addEventListener('shabi:congrats-shown', () => { CONGRATS_BANNER = true; });
 
 const ENDPOINT = SUPABASE_URL ? `${SUPABASE_URL}/rest/v1/analytics_events` : null;
 
@@ -331,6 +344,11 @@ function baseFields() {
         tab: currentTab(page, params),
         moved_banner: MOVED_BANNER,
         promo_banner: PROMO_BANNER,
+        // Sent ONLY when set: a key for a column the database does not have yet
+        // fails the whole insert, so until sql/analytics_poc.sql has run on a
+        // database this keeps every ordinary event (all but the few after a
+        // notice) unaffected.
+        ...(CONGRATS_BANNER ? { congrats_banner: true } : {}),
         ...detectDevice(),
         ...detectReferrer(),
     };
@@ -793,3 +811,9 @@ mountMovedNotice();
 // in assets/promo/promo-config.json. Removal instructions are at the top of
 // js/render/promoNotice.js.
 if (IS_APP_PAGE) mountPromoNotice();
+
+// The league champions' congratulations. Un-awaited for the same reason: it
+// needs the league results, and nothing celebratory may hold up the page. It
+// waits for the promo if that is on screen, and shows once per device per set
+// of champions (js/render/congratsNotice.js).
+if (IS_APP_PAGE) mountCongratsNotice().catch(() => { /* optional */ });

@@ -1,0 +1,45 @@
+{
+  "_note": "Written by the Congrats Lab (congrats-lab.html) via \"Save to site\"; edit it there rather than by hand.",
+  "savedAt": "2026-12-03T05:37:00.458Z",
+  "variant": "spotlight",
+  "art": "champion",
+  "treat": "none",
+  "mix": 35,
+  "artPos": "top",
+  "top": false,
+  "backdrop": true,
+  "flags": true,
+  "stat": false,
+  "lookbackMonths": 1,
+  "confetti": {
+    "on": true,
+    "palette": "gold",
+    "density": 90,
+    "speed": 1,
+    "layer": "behind",
+    "scope": "card",
+    "burst": true
+  },
+  "copy": {
+    "en": {
+      "eyebrow": "League champions",
+      "titleOne": "Congratulations to our champion!",
+      "titleMany": "Congratulations to our champions!",
+      "lead": "The season’s results are in.",
+      "ended": "has ended",
+      "endedOn": "Ended on",
+      "winner": "The winner:",
+      "close": "Close"
+    },
+    "he": {
+      "eyebrow": "אלופי הליגות",
+      "titleOne": "מזל טוב לאלוף!",
+      "titleMany": "מזל טוב לאלופים!",
+      "lead": "התוצאות נקבעו — ואלה הזוכים.",
+      "ended": "הסתיימה",
+      "endedOn": "הסתיימה ב-",
+      "winner": "הזוכה:",
+      "close": "סגירה"
+    }
+  }
+}

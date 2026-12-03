@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Congrats Lab — league champions notice</title>
+<link rel="stylesheet" href="css/variables.css">
+<link rel="stylesheet" href="css/themes.css">
+<link rel="stylesheet" href="css/components.css">
+<style>
+/* congrats-lab.html — design + copy editor for the "Congratulations to the
+   champions" notice (js/render/congratsNotice.js, imported as-is: what is
+   judged here IS the shipping module). Lab chrome = .lab-* only. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+    margin: 0; font-family: var(--font-main);
+    background: var(--color-bg); color: var(--color-text);
+    display: grid; grid-template-columns: 1fr 340px; overflow: hidden;
+}
+.lab-stage { position: relative; overflow: auto; padding: var(--space-lg); }
+.lab-stage-inner { display: flex; flex-wrap: wrap; gap: 22px; justify-content: center; align-items: flex-start; min-height: 100%; }
+.lab-stage[data-mode="single"] .lab-stage-inner { align-items: center; }
+.lab-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.lab-slot-label { font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--color-text-muted); text-transform: uppercase; }
+.lab-shell { position: relative; flex: none; }
+.lab-device {
+    position: absolute; top: 0; left: 0; transform-origin: top left;
+    background: var(--color-bg); color: var(--color-text);
+    border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.lab-page { position: absolute; inset: 0; padding: 34px 18px 18px; font-size: 13px; color: var(--color-text-secondary); }
+.lab-page h3 { margin: 0 0 10px; color: var(--color-text); font-size: 17px; }
+.lab-page-row { display: flex; justify-content: space-between; padding: 7px 10px; margin-bottom: 5px; background: var(--color-inset); border-radius: var(--radius-sm); }
+.lab-device .cg-overlay { position: absolute; }
+/* The REAL site behind the notice — the page a visitor is on when it opens,
+   seen through the same light scrim as the UBC promo. Inert: it is backdrop. */
+.lab-site { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; background: var(--color-bg); }
+#trackEcho { margin-top: 6px; padding: 7px 9px; border-radius: 8px; background: var(--color-inset); font-size: 12.5px; min-height: 2.2em; }
+.lab-track-map { margin: 6px 0 0; padding: 0; list-style: none; font-size: 11.5px; color: var(--color-text-muted); }
+.lab-track-map li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+
+.lab-panel { background: var(--color-surface); border-left: 1px solid var(--color-border); padding: var(--space-md); overflow-y: auto; font-size: 13px; }
+.lab-panel h1 { margin: 0 0 2px; font-size: 16px; }
+.lab-sub { margin: 0 0 12px; color: var(--color-text-muted); font-size: 12px; line-height: 1.45; }
+.lab-group { padding: 10px 0; border-top: 1px solid var(--color-border); }
+.lab-group > h2 { margin: 0 0 7px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--color-text-muted); }
+.lab-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.lab-row + .lab-row { margin-top: 6px; }
+.lab-btn {
+    padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer;
+    background: var(--color-inset); color: var(--color-text);
+    border: 1px solid var(--color-border); border-radius: var(--radius-full);
+}
+.lab-btn.is-active { background: var(--color-primary); color: var(--color-primary-text); border-color: transparent; }
+.lab-btn.lab-big { font-weight: 700; padding: 7px 14px; }
+.lab-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--color-border); cursor: pointer; padding: 0; }
+.lab-swatch.is-active { border-color: var(--color-text); box-shadow: 0 0 0 2px var(--color-surface) inset; }
+.lab-thumb { width: 58px; height: 58px; border-radius: 8px; border: 2px solid var(--color-border); background-size: cover; background-position: center; cursor: pointer; padding: 0; }
+.lab-thumb.is-active { border-color: var(--color-accent); }
+.lab-field { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.lab-field label { flex: none; width: 74px; color: var(--color-text-secondary); font-size: 12px; }
+.lab-field input[type="range"] { flex: 1; }
+.lab-field output { width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.lab-check { display: flex; align-items: center; gap: 6px; margin: 4px 12px 0 0; font-size: 12.5px; }
+.lab-copy { display: grid; grid-template-columns: 72px 1fr; gap: 5px 8px; align-items: center; margin-top: 6px; }
+.lab-copy label { font-size: 11.5px; color: var(--color-text-muted); }
+.lab-copy input { font: inherit; font-size: 12.5px; padding: 4px 7px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-inset); color: var(--color-text); min-width: 0; }
+.lab-copy input[dir="rtl"] { text-align: right; }
+.lab-note { margin-top: 6px; font-size: 11.5px; line-height: 1.45; color: var(--color-text-muted); }
+.lab-live { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.lab-live li { padding: 3px 0; border-bottom: 1px dashed var(--color-border); }
+#saveStatus { margin-top: 6px; font-size: 12px; min-height: 1em; }
+</style>
+</head>
+<body>
+<main class="lab-stage" id="stage"><div class="lab-stage-inner" id="stageInner"></div></main>
+
+<aside class="lab-panel">
+    <h1>🏆 Congrats Lab</h1>
+    <p class="lab-sub">The champions notice — up to 5 leagues that ended this month or last. Every league says it <b>ended</b> first, then names its winner. The card below IS <code>js/render/congratsNotice.js</code>.</p>
+
+    <div class="lab-group"><h2>View</h2>
+        <div class="lab-row" id="modeBtns"></div>
+        <div class="lab-row" id="deviceBtns"></div>
+        <div class="lab-row" id="langBtns"></div>
+        <div class="lab-row" id="themeBtns"></div>
+        <div class="lab-row" id="behindBtns"></div>
+    </div>
+
+    <div class="lab-group"><h2>Analytics</h2>
+        <div class="lab-note">Nothing is sent from here (this page never loads js/analytics.js). Click any control on a card to see what the site WOULD record:</div>
+        <div id="trackEcho">—</div>
+        <ul class="lab-track-map" id="trackMap"></ul>
+        <div class="lab-note">On screen = the 🏆 page-mark (<code>congrats_banner</code>) on every event after it opens, like the promo's 🎉 — not a click.</div>
+    </div>
+
+    <div class="lab-group"><h2>Leagues shown</h2>
+        <div class="lab-row" id="countBtns"></div>
+        <div class="lab-row" id="sourceBtns"></div>
+        <div class="lab-row">
+            <button class="lab-btn lab-big" id="randomBtn">🎲 Randomise winners</button>
+        </div>
+        <div class="lab-field"><label>Titled share</label><input type="range" id="titledShare" min="0" max="100" step="10"><output id="titledShareOut"></output></div>
+        <div class="lab-note" id="sourceNote"></div>
+        <ul class="lab-live" id="liveList"></ul>
+    </div>
+
+    <div class="lab-group"><h2>Design</h2>
+        <div class="lab-row" id="variantBtns"></div>
+        <div class="lab-row" id="artThumbs" style="margin-top:8px"></div>
+        <div class="lab-row" id="treatBtns"></div>
+        <div class="lab-field"><label>Intensity</label><input type="range" id="mix" min="0" max="100" step="5"><output id="mixOut"></output></div>
+        <div class="lab-row" id="posBtns"></div>
+        <div class="lab-row">
+            <label class="lab-check"><input type="checkbox" id="opt-top"> Pin near top</label>
+            <label class="lab-check"><input type="checkbox" id="opt-backdrop"> Backdrop</label>
+            <label class="lab-check"><input type="checkbox" id="opt-flags"> Language flags</label>
+            <label class="lab-check"><input type="checkbox" id="opt-stat"> Winning stat</label>
+        </div>
+    </div>
+
+    <div class="lab-group"><h2>Confetti</h2>
+        <div class="lab-row"><label class="lab-check"><input type="checkbox" id="cf-on"> Moving confetti</label>
+            <label class="lab-check"><input type="checkbox" id="cf-burst"> Opening burst</label></div>
+        <div class="lab-row" id="paletteBtns"></div>
+        <div class="lab-row" id="layerBtns"></div>
+        <div class="lab-row" id="scopeBtns"></div>
+        <div class="lab-field"><label>Density</label><input type="range" id="cf-density" min="10" max="250" step="10"><output id="cf-densityOut"></output></div>
+        <div class="lab-field"><label>Speed</label><input type="range" id="cf-speed" min="0.4" max="2" step="0.1"><output id="cf-speedOut"></output></div>
+        <div class="lab-row"><button class="lab-btn" id="replayBtn">↻ Replay</button></div>
+    </div>
+
+    <div class="lab-group"><h2>When</h2>
+        <div class="lab-row" id="lookbackBtns"></div>
+        <div class="lab-note">Shown once per device for each set of champions: closing it remembers that set, and the notice returns only when another league ends.</div>
+    </div>
+
+    <div class="lab-group"><h2>Copy — עברית</h2><div class="lab-copy" id="copyHe"></div></div>
+    <div class="lab-group"><h2>Copy — English</h2><div class="lab-copy" id="copyEn"></div></div>
+
+    <div class="lab-group"><h2>Save</h2>
+        <div class="lab-row">
+            <button class="lab-btn lab-big is-active" id="saveBtn">Save to site</button>
+            <button class="lab-btn" id="dlBtn">Download JSON</button>
+            <button class="lab-btn" id="resetBtn">Reset to defaults</button>
+        </div>
+        <div id="saveStatus"></div>
+        <div class="lab-note">Writes <code>assets/congrats/congrats-config.json</code>. The notice is not yet mounted on the site — that is one call, <code>mountCongratsNotice()</code>, once a design is chosen.</div>
+    </div>
+</aside>
+
+<script type="module">
+import {
+    VARIANTS, ART, TREATMENTS, ART_POSITIONS, CONFETTI_PALETTES, DEFAULT_CONFIG, DEFAULT_COPY,
+    MAX_CHAMPIONS, CONGRATS_CONFIG_PATH, CONGRATS_STORAGE_KEY,
+    mergeConfig, loadCongratsConfig, injectCongratsStyles,
+    buildCongratsModal, runCongratsConfetti, findRecentChampions, sampleChampions, CONGRATS_TRACK,
+} from './js/render/congratsNotice.js';
+import { loadAllLeagues } from './js/compute/crossLeague.js';
+import { loadPlayersMetadata } from './js/data/store.js';
+
+injectCongratsStyles();
+
+const DEVICES = [
+    { id: 'mobile',  label: 'Phone',   w: 430,  h: 820 },
+    { id: 'tablet',  label: 'Tablet',  w: 834,  h: 900 },
+    { id: 'desktop', label: 'Desktop', w: 1280, h: 860 },
+];
+const THEMES = [
+    { id: 'current', label: 'Standard' }, { id: 'dark', label: 'Dark' }, { id: 'beige', label: 'Beige' },
+    { id: 'nature', label: 'Nature' }, { id: 'vegas', label: 'Las Vegas' }, { id: 'casino', label: 'Casino' },
+];
+const COPY_KEYS = [
+    ['eyebrow', 'Eyebrow'], ['titleOne', 'Title (1)'], ['titleMany', 'Title (2+)'],
+    ['lead', 'Lead'], ['ended', '"ended"'], ['winner', '"winner"'], ['close', 'Button'],
+];
+const LAB_KEY = 'shabi-congrats-lab';
+
+/* ── state ── */
+let cfg = mergeConfig(await loadCongratsConfig());
+const view = Object.assign({ mode: 'gallery', device: 'mobile', lang: 'he', theme: 'current', count: 3, source: 'sample', titledShare: 50, behind: 'site' },
+    JSON.parse(localStorage.getItem(LAB_KEY) || '{}'));
+const saveView = () => localStorage.setItem(LAB_KEY, JSON.stringify(view));
+
+let leagues = [], meta = {}, dataOk = false;
+try { [leagues, meta] = await Promise.all([loadAllLeagues(), loadPlayersMetadata()]); meta ||= {}; dataOk = leagues.length > 0; }
+catch (e) { console.warn('Congrats Lab: no DB —', e); }
+
+let seed = Date.now();
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* Placeholder champions for when the database is unreachable — clearly fake. */
+function placeholders(n) {
+    const types = ['doubling', 'ubc', 'regular'];
+    const now = new Date();
+    return Array.from({ length: n }, (_, i) => ({
+        leagueId: 'ph' + i, leagueTitle: `Sample League ${i + 1}`, leagueType: types[i % 3],
+        end: { y: now.getFullYear(), m: now.getMonth() + 1, d: Math.max(1, now.getDate() - i) },
+        player: 'player' + (i + 1), name: `Player ${i + 1}`, flag: 'IL', titles: [],
+        stat: { en: '70% wins · 12 matches', he: '70% ניצחונות · 12 משחקים' },
+    }));
+}
+
+let champions = [];
+function computeChampions() {
+    const live = dataOk ? findRecentChampions(leagues, meta, { lookbackMonths: cfg.lookbackMonths }) : [];
+    const ul = document.getElementById('liveList');
+    ul.replaceChildren(...(live.length ? live : [null]).map((c) => {
+        const li = document.createElement('li');
+        li.textContent = c ? `${c.leagueTitle} (${c.leagueType.toUpperCase()}) → ${c.player}` : (dataOk ? 'No league qualifies right now.' : 'Database not reachable — using placeholders.');
+        return li;
+    }));
+    if (view.source === 'live') {
+        champions = live;
+        document.getElementById('sourceNote').textContent = 'Live: exactly what the site would show today (the real rule, max 5). Count is set by the data.';
+    } else {
+        champions = dataOk
+            ? sampleChampions(leagues, meta, view.count, { rng: mulberry(seed), titledShare: view.titledShare / 100 })
+            : placeholders(view.count);
+        document.getElementById('sourceNote').textContent = dataOk
+            ? 'Sample: real leagues of mixed types, a random real player of each as its winner — with his title pill and the flag he played that league under. 🎲 picks again.'
+            : 'Database not reachable — placeholder leagues.';
+    }
+}
+
+/* ── render ── */
+const stage = document.getElementById('stage');
+const inner = document.getElementById('stageInner');
+
+function frame(variantId, dev, label) {
+    const slot = document.createElement('div');
+    slot.className = 'lab-slot';
+    if (label) { const l = document.createElement('div'); l.className = 'lab-slot-label'; l.textContent = label; slot.appendChild(l); }
+    const shell = document.createElement('div'); shell.className = 'lab-shell';
+    const device = document.createElement('div'); device.className = 'lab-device';
+    device.style.width = dev.w + 'px'; device.style.height = dev.h + 'px';
+    if (view.theme !== 'current') device.dataset.theme = view.theme;
+    if (view.behind === 'site') {
+        // The live landing page, exactly as a visitor sees it under the notice.
+        // ?notrack keeps it out of the analytics; congratsNotice.js never opens
+        // inside a frame, so the site does not add a notice of its own.
+        const ifr = document.createElement('iframe');
+        ifr.className = 'lab-site';
+        ifr.tabIndex = -1;
+        ifr.setAttribute('aria-hidden', 'true');
+        ifr.src = 'index.html?notrack';
+        ifr.addEventListener('load', () => {
+            const html = ifr.contentDocument?.documentElement;
+            if (!html) return;
+            if (view.theme === 'current') delete html.dataset.theme; else html.dataset.theme = view.theme;
+        });
+        device.appendChild(ifr);
+    } else {
+        device.innerHTML = `<div class="lab-page"><h3>Shabi Israel</h3>${'<div class="lab-page-row"><span>League</span><span>—</span></div>'.repeat(14)}</div>`;
+    }
+    shell.appendChild(device); slot.appendChild(shell);
+    return { slot, shell, device, variantId, dev };
+}
+
+function fit(frames, perRow) {
+    const avail = stage.clientWidth - 48;
+    const availH = stage.clientHeight - 70;
+    for (const f of frames) {
+        const s = Math.min(1, (avail - (perRow - 1) * 22) / perRow / f.dev.w, view.mode === 'single' ? availH / f.dev.h : 1.2);
+        f.device.style.transform = `scale(${s})`;
+        f.shell.style.width = f.dev.w * s + 'px'; f.shell.style.height = f.dev.h * s + 'px';
+    }
+}
+
+/* Frames (and the live site inside them) are rebuilt only when the FRAME
+   changes — mode, device, theme, backdrop, or the single variant. Every other
+   edit just swaps the notice, so the site behind it does not reload per click. */
+let frames = [], frameKey = '';
+function render() {
+    stage.dataset.mode = view.mode;
+    const dev = DEVICES.find((d) => d.id === view.device);
+    const key = [view.mode, view.device, view.theme, view.behind, view.mode === 'single' ? cfg.variant : ''].join('|');
+    if (key !== frameKey) {
+        frameKey = key;
+        inner.replaceChildren();
+        frames = view.mode === 'gallery'
+            ? VARIANTS.map((v) => frame(v.id, dev, v.label))
+            : [frame(cfg.variant, dev, null)];
+        frames.forEach((f) => inner.appendChild(f.slot));
+    }
+    if (view.mode === 'single') frames[0].variantId = cfg.variant;
+    fit(frames, view.mode === 'gallery' ? (dev.w > 600 ? 2 : 4) : 1);
+    for (const f of frames) { f.device.querySelectorAll('.cg-overlay').forEach((o) => o.remove()); mountInto(f); }
+}
+
+/* ── analytics echo ── */
+const TRACK_ICON = {
+    [CONGRATS_TRACK.close]: '🏆✅', [CONGRATS_TRACK.x]: '🏆✖️', [CONGRATS_TRACK.backdrop]: '🏆💨',
+    // The site's own flag images, as the dashboard uses: regional-indicator
+    // emoji render as bare letters ("GB"/"IL") on Windows.
+    [CONGRATS_TRACK.lang('en')]: '🏆<img src="assets/lang-icons/GB.png" alt="EN" width="14" height="14" style="vertical-align:-2px;border-radius:50%">',
+    [CONGRATS_TRACK.lang('he')]: '🏆<img src="assets/lang-icons/IL.png" alt="HE" width="14" height="14" style="vertical-align:-2px;border-radius:50%">',
+};
+const PROMO_TWIN = {
+    [CONGRATS_TRACK.close]: 'UBC promo: got it', [CONGRATS_TRACK.x]: 'UBC promo: closed',
+    [CONGRATS_TRACK.backdrop]: 'UBC promo: backdrop',
+    [CONGRATS_TRACK.lang('en')]: 'UBC promo: language en', [CONGRATS_TRACK.lang('he')]: 'UBC promo: language he',
+};
+document.getElementById('trackMap').replaceChildren(...Object.keys(TRACK_ICON).map((k) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${TRACK_ICON[k]} ${k}</span><span>↔ ${PROMO_TWIN[k]}</span>`;
+    return li;
+}));
+function echoTrack(target) {
+    const el = document.getElementById('trackEcho');
+    el.innerHTML = `${TRACK_ICON[target] || '🏆'}&nbsp; ${target}${target === CONGRATS_TRACK.x ? ' &nbsp;(Escape records the same)' : ''}`;
+    el.style.color = 'var(--color-accent)';
+}
+
+function mountInto(f) {
+    const c = { ...cfg, variant: f.variantId };
+    let overlay;
+    const build = (lang) => buildCongratsModal(c, {
+        champions, lang,
+        onLang: (l) => { echoTrack(CONGRATS_TRACK.lang(l)); view.lang = l; saveView(); syncPanel(); render(); },
+        onExit: (reason) => {                    // re-show, so the next exit can be tried
+            echoTrack(CONGRATS_TRACK[reason]);
+            overlay.remove();
+            setTimeout(() => { overlay = build(view.lang); f.device.appendChild(overlay); runCongratsConfetti(overlay, c); }, 500);
+        },
+    });
+    overlay = build(view.lang);
+    f.device.appendChild(overlay);
+    runCongratsConfetti(overlay, c);
+}
+
+/* ── panel ── */
+function btnRow(id, items, get, set) {
+    document.getElementById(id).replaceChildren(...items.map((it) => {
+        const b = document.createElement('button');
+        b.className = 'lab-btn' + (get() === it.id ? ' is-active' : '');
+        b.textContent = it.label;
+        b.addEventListener('click', () => { set(it.id); changed(); });
+        return b;
+    }));
+}
+
+function syncPanel() {
+    btnRow('modeBtns', [{ id: 'gallery', label: 'Sketches (all)' }, { id: 'single', label: 'Single' }], () => view.mode, (v) => view.mode = v);
+    btnRow('deviceBtns', DEVICES, () => view.device, (v) => view.device = v);
+    btnRow('behindBtns', [{ id: 'site', label: 'Behind: live site' }, { id: 'standin', label: 'Behind: stand-in' }], () => view.behind, (v) => view.behind = v);
+    btnRow('langBtns', [{ id: 'he', label: 'עברית' }, { id: 'en', label: 'English' }], () => view.lang, (v) => view.lang = v);
+    btnRow('countBtns', Array.from({ length: MAX_CHAMPIONS }, (_, i) => ({ id: i + 1, label: `${i + 1} league${i ? 's' : ''}` })),
+        () => view.source === 'sample' ? view.count : -1, (v) => { view.count = v; view.source = 'sample'; });
+    btnRow('sourceBtns', [{ id: 'sample', label: 'Sample (random)' }, { id: 'live', label: 'Live (today’s rule)' }], () => view.source, (v) => view.source = v);
+    btnRow('variantBtns', VARIANTS, () => cfg.variant, (v) => { cfg.variant = v; });
+    btnRow('treatBtns', TREATMENTS, () => cfg.treat, (v) => cfg.treat = v);
+    btnRow('posBtns', ART_POSITIONS, () => cfg.artPos, (v) => cfg.artPos = v);
+    btnRow('paletteBtns', CONFETTI_PALETTES, () => cfg.confetti.palette, (v) => cfg.confetti.palette = v);
+    btnRow('layerBtns', [{ id: 'behind', label: 'Behind text' }, { id: 'front', label: 'In front' }], () => cfg.confetti.layer, (v) => cfg.confetti.layer = v);
+    btnRow('scopeBtns', [{ id: 'card', label: 'Inside card' }, { id: 'screen', label: 'Whole screen' }], () => cfg.confetti.scope, (v) => cfg.confetti.scope = v);
+    btnRow('lookbackBtns', [{ id: 0, label: 'This month only' }, { id: 1, label: 'This + last month' }], () => cfg.lookbackMonths, (v) => cfg.lookbackMonths = v);
+
+    const th = document.getElementById('themeBtns');
+    th.replaceChildren(...THEMES.map((t) => {
+        const b = document.createElement('button');
+        b.className = 'lab-swatch' + (view.theme === t.id ? ' is-active' : '');
+        b.title = t.label;
+        const probe = document.createElement('div');
+        if (t.id !== 'current') probe.dataset.theme = t.id;
+        probe.style.display = 'none'; document.body.appendChild(probe);
+        b.style.background = getComputedStyle(probe).getPropertyValue('--header-bg') || '#888';
+        probe.remove();
+        b.addEventListener('click', () => { view.theme = t.id; changed(); });
+        return b;
+    }));
+
+    document.getElementById('artThumbs').replaceChildren(...ART.map((a) => {
+        const b = document.createElement('button');
+        b.className = 'lab-thumb' + (cfg.art === a.id ? ' is-active' : '');
+        b.title = a.label;
+        if (a.url) b.style.backgroundImage = `url("${a.url}")`; else b.style.background = a.css;
+        b.addEventListener('click', () => { cfg.art = a.id; changed(); });
+        return b;
+    }));
+
+    const bind = (id, get, set, fmt = (v) => v) => {
+        const el = document.getElementById(id), out = document.getElementById(id + 'Out');
+        el.value = get(); if (out) out.textContent = fmt(get());
+        el.oninput = () => { set(+el.value); if (out) out.textContent = fmt(+el.value); changedSoon(); };
+    };
+    bind('mix', () => cfg.mix, (v) => cfg.mix = v, (v) => v + '%');
+    bind('cf-density', () => cfg.confetti.density, (v) => cfg.confetti.density = v);
+    bind('cf-speed', () => cfg.confetti.speed, (v) => cfg.confetti.speed = v, (v) => v.toFixed(1) + '×');
+    bind('titledShare', () => view.titledShare, (v) => { view.titledShare = v; }, (v) => v + '%');
+
+    const check = (id, get, set) => { const el = document.getElementById(id); el.checked = get(); el.onchange = () => { set(el.checked); changed(); }; };
+    check('opt-top', () => cfg.top, (v) => cfg.top = v);
+    check('opt-backdrop', () => cfg.backdrop, (v) => cfg.backdrop = v);
+    check('opt-flags', () => cfg.flags, (v) => cfg.flags = v);
+    check('opt-stat', () => cfg.stat, (v) => cfg.stat = v);
+    check('cf-on', () => cfg.confetti.on, (v) => cfg.confetti.on = v);
+    check('cf-burst', () => cfg.confetti.burst, (v) => cfg.confetti.burst = v);
+}
+
+function buildCopyFields() {
+    for (const [lang, host] of [['he', 'copyHe'], ['en', 'copyEn']]) {
+        const el = document.getElementById(host);
+        el.replaceChildren();
+        for (const [key, label] of COPY_KEYS) {
+            const l = document.createElement('label'); l.textContent = label;
+            const i = document.createElement('input');
+            i.value = cfg.copy[lang][key] ?? '';
+            if (lang === 'he') i.dir = 'rtl';
+            i.placeholder = DEFAULT_COPY[lang][key];
+            i.addEventListener('input', () => { cfg.copy[lang][key] = i.value; view.lang = lang; changedSoon(); });
+            el.append(l, i);
+        }
+    }
+}
+
+let tm = 0;
+function changedSoon() { clearTimeout(tm); tm = setTimeout(changed, 220); }
+function changed() {
+    saveView();
+    try { localStorage.setItem(CONGRATS_STORAGE_KEY, serialise()); } catch { /* private mode */ }
+    computeChampions(); syncPanel(); render();
+}
+
+document.getElementById('randomBtn').onclick = () => { seed = (Math.random() * 2 ** 31) | 0; if (view.source !== 'sample') view.source = 'sample'; changed(); };
+document.getElementById('replayBtn').onclick = render;
+document.getElementById('resetBtn').onclick = () => { cfg = mergeConfig(structuredClone(DEFAULT_CONFIG)); buildCopyFields(); changed(); };
+addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(render, 150); });
+
+/* ── save ── */
+function serialise() {
+    return JSON.stringify({
+        _note: 'Written by the Congrats Lab (congrats-lab.html) via "Save to site"; edit it there rather than by hand.',
+        savedAt: new Date().toISOString(),
+        ...cfg,
+    }, null, 2) + '\n';
+}
+const flash = (msg, ok = true) => { const s = document.getElementById('saveStatus'); s.textContent = msg; s.style.color = ok ? 'var(--color-success)' : 'var(--color-danger)'; };
+function download() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([serialise()], { type: 'application/json' }));
+    a.download = 'congrats-config.json'; a.click(); URL.revokeObjectURL(a.href);
+}
+document.getElementById('dlBtn').onclick = download;
+document.getElementById('saveBtn').onclick = async () => {
+    if (!window.showSaveFilePicker) { download(); flash(`Downloaded — put it at ${CONGRATS_CONFIG_PATH}.`); return; }
+    try {
+        const h = await window.showSaveFilePicker({ id: 'shabi-congrats', suggestedName: 'congrats-config.json',
+            types: [{ description: 'Congrats config', accept: { 'application/json': ['.json'] } }] });
+        const w = await h.createWritable(); await w.write(serialise()); await w.close();
+        flash(`Saved ✓ — commit ${CONGRATS_CONFIG_PATH}.`);
+    } catch (e) { flash(e.name === 'AbortError' ? 'Save cancelled.' : 'Save failed: ' + e.message, false); }
+};
+
+buildCopyFields();
+computeChampions(); syncPanel(); render();
+</script>
+</body>
+</html>

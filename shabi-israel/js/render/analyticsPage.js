@@ -696,7 +696,11 @@ function sessionRoute(s) {
                // the UBC launch announcement. This is the honest unit of REACH - one
                // mark per VISIT, not per marked row, since the notice rides every page
                // until it is dismissed.
-               + (s.entry_promo_banner ? '🎉 ' : '');
+               + (s.entry_promo_banner ? '🎉 ' : '')
+               // 🏆 (congratsNotice.js): the champions' congratulations appeared
+               // during the visit. ANY event, not the entry pageview — it opens
+               // only once the league results are in, after the pageview went.
+               + (s.any_congrats_banner ? '🏆 ' : '');
     return `<span class="analytics-session-route" title="Entry page">`
          + `${mark}${contextHtml(s.entry_page, s.entry_league_id, s.entry_player, s.entry_tab)}</span>`;
 }
@@ -1466,6 +1470,16 @@ const CLICK_TYPE_ICONS = [
     { prefix: 'UBC promo: language en', icon: `🎉${LANG_FLAG_ICON.en}` },
     { prefix: 'UBC promo: language he', icon: `🎉${LANG_FLAG_ICON.he}` },
     { prefix: 'UBC promo: ', icon: '🎉' },
+    // ── League champions' congratulations (js/render/congratsNotice.js) ──────
+    // The promo's five clicks, one for one, under 🏆: the primary button (✅ —
+    // "Close" here, "Got it" there), the × and Escape (✖️), clicking away (💨),
+    // and the two language flags. Specific prefixes above the bare fallback.
+    { prefix: 'Congrats: close', icon: '🏆✅' },
+    { prefix: 'Congrats: x', icon: '🏆✖️' },
+    { prefix: 'Congrats: backdrop', icon: '🏆💨' },
+    { prefix: 'Congrats: language en', icon: `🏆${LANG_FLAG_ICON.en}` },
+    { prefix: 'Congrats: language he', icon: `🏆${LANG_FLAG_ICON.he}` },
+    { prefix: 'Congrats: ', icon: '🏆' },
     { prefix: 'Nav: previous', icon: '⬅️' },
     { prefix: 'Nav: next', icon: '➡️' },
     { prefix: 'Breadcrumb: ', icon: '🧭' }, // proposed — pending approval
@@ -1666,8 +1680,14 @@ const movedMarkHtml = (row) =>
 const promoMarkHtml = (row) =>
     (row && row.promo_banner) ? '🎉 ' : '';
 
-/** Both page-marks, in a stable order, for the one Page cell they share. */
-const pageMarksHtml = (row) => movedMarkHtml(row) + promoMarkHtml(row);
+/** The champions' congratulations (js/render/congratsNotice.js): 🏆 on the Page
+ *  cell of any event captured while it was on screen — the promo's 🎉 model.
+ *  Its exit clicks (🏆✅/🏆✖️/🏆💨/🏆+flag) stay events of their own. */
+const congratsMarkHtml = (row) =>
+    (row && row.congrats_banner) ? '🏆 ' : '';
+
+/** All page-marks, in a stable order, for the one Page cell they share. */
+const pageMarksHtml = (row) => movedMarkHtml(row) + promoMarkHtml(row) + congratsMarkHtml(row);
 
 /** Chronological, click-to-sort log of every click/interaction event (Export
  *  Image, Run Simulation with its staged summary, search outcomes, link
@@ -1708,6 +1728,7 @@ function renderClicksLog(section, clicksAll, sessions) {
         ...clogNavFields(c),
         moved_banner: c.moved_banner, // 📦 page-mark (TEMPORARY, with movedNotice.js)
         promo_banner: c.promo_banner, // 🎉 page-mark (TEMPORARY, with promoNotice.js)
+        congrats_banner: c.congrats_banner, // 🏆 page-mark (congratsNotice.js)
         target: c.click_target || '',
         // The glyph actually shown on the row: a nav row wears its ↩/↪/⟳, every
         // other row its type icon. Held on the row so the search can match it (a
@@ -1775,6 +1796,7 @@ function timelineRow(e, sessionDevice) {
         ...clogNavFields(e),
         moved_banner: e.moved_banner, // 📦 page-mark (TEMPORARY, with movedNotice.js)
         promo_banner: e.promo_banner, // 🎉 page-mark (TEMPORARY, with promoNotice.js)
+        congrats_banner: e.congrats_banner, // 🏆 page-mark (congratsNotice.js)
         target: e.click_target || '',
         icon: clickIcon(e.click_target || ''),
         device: sessionDevice || 'unknown',
@@ -2142,6 +2164,7 @@ function renderHistory(panel, data, hideMine, onToggle) {
             ...clogNavFields(c),
             moved_banner: c.moved_banner, // 📦 page-mark (TEMPORARY, with movedNotice.js)
             promo_banner: c.promo_banner, // 🎉 page-mark (TEMPORARY, with promoNotice.js)
+            congrats_banner: c.congrats_banner, // 🏆 page-mark (congratsNotice.js)
             target: c.click_target || '',
             icon: clickIcon(c.click_target || ''),
             device: c.device_type || 'unknown',
